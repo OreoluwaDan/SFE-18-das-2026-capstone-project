@@ -22,5 +22,5 @@
 ### Prompt 2: Build 2 prompt (docs/build-2.md)
 - **What we asked:** The Build 2 prompt: stable merge sort, publishing and event summaries, search and filters, tests and npm test. We had shared the prompt text with S04 still blank, and agreed S04's criteria in chat. We then asked to continue, which the AI took as approval of its plan.
 - **What the AI returned:** sorting.js, eventSearch.js and dates.js, changes to inventory.js and package.json, and three test files. It added unpublishEvent. In the AI's copy, 33 tests passed.
-- **What was wrong (or "nothing was wrong"):** Review pending. The prompt left out an unpublish function, and S05's same-day ordering is unclear.
-- **What we changed:** Review pending.
+- **What was wrong (or "nothing was wrong"):** Our npm test, demo and benchmark checks passed. The prompt left out an unpublish function, and S05's same-day ordering is unclear. We have not yet done a code walkthrough. Known gaps: no organizer permission checks, and draft events can be booked.
+- **What we changed:** No fixes to the AI's code. We kept unpublishEvent and sorting by start time before title.
