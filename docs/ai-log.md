@@ -24,3 +24,13 @@
 - **What the AI returned:** sorting.js, eventSearch.js and dates.js, changes to inventory.js and package.json, and three test files. It added unpublishEvent. In the AI's copy, 33 tests passed.
 - **What was wrong (or "nothing was wrong"):** Our npm test, demo and benchmark checks passed. The prompt left out an unpublish function, and S05's same-day ordering is unclear. We have not yet done a code walkthrough. Known gaps: no organizer permission checks, and draft events can be booked.
 - **What we changed:** No fixes to the AI's code. We kept unpublishEvent and sorting by start time before title.
+
+
+
+## Build 3
+
+### Prompt 1: Build 3 prompt (docs/build-3.md)
+- **What we asked:** The lecturer's Build 3 prompt: architecture diagrams, booking state machine, router, server, configuration and tests. We pasted it after seeing the AI's plan, and the AI took that as approval.
+- **What the AI returned:** docs/architecture.md, bookingStateMachine.js, router.js, app.js, config.js, server.js, public/index.html, a start script and three test files. In the AI's copy, 69 tests passed.
+- **What was wrong (or "nothing was wrong"):** Our tests, demo and /health check found no errors. Known gaps: the booking functions do not use the state machine yet, and request size is not limited.
+- **What we changed:** No fixes to the AI's code.
