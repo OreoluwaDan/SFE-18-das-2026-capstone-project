@@ -3,6 +3,7 @@
 // call leaves the store exactly as it was.
 // Functions return copies, so callers cannot change stored data by accident.
 
+import { parseDateTime } from './dates.js';
 import { DomainError } from './errors.js';
 import { newId, newReference } from './ids.js';
 import { Queue } from './waitlistQueue.js';
@@ -10,9 +11,6 @@ import { Queue } from './waitlistQueue.js';
 const MAX_TICKETS_PER_BOOKING = 10;
 // The largest price for which price * 10 is still an exact whole number.
 const MAX_PRICE_CENTS = Math.floor(Number.MAX_SAFE_INTEGER / MAX_TICKETS_PER_BOOKING);
-// Date, time and time zone, for example 2026-12-05T17:00:00Z
-const ISO_DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
 
 function invalid(message) {
   return new DomainError('VALIDATION', message);
@@ -47,16 +45,8 @@ function requireWholeNumber(value, field, min, max = Number.MAX_SAFE_INTEGER) {
 }
 
 function requireDate(value, field) {
-  const match = typeof value === 'string' ? ISO_DATE_TIME.exec(value) : null;
-  if (!match) {
-    throw invalid(`${field} must be a date and time such as 2026-12-05T17:00:00Z`);
-  }
-  // JavaScript turns 30 February into 2 March, so check the calendar ourselves.
-  const [year, month, day] = match.slice(1, 4).map(Number);
-  const calendar = new Date(0);
-  calendar.setUTCFullYear(year, month - 1, day);
-  if (calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) {
-    throw invalid(`${field} is not a real date`);
+  if (parseDateTime(value) === null) {
+    throw invalid(`${field} must be a real date and time such as 2026-12-05T17:00:00Z`);
   }
   return value;
 }
@@ -100,9 +90,48 @@ export function createEvent(store, details) {
     city: requireText(city, 'city'),
     venue: venue.trim(),
     startsAt: requireDate(startsAt, 'startsAt'),
+    status: 'draft',
   };
   store.events.set(event.id, event);
   return { ...event };
+}
+
+export function publishEvent(store, eventId) {
+  requireStore(store);
+  const event = findById(store.events, eventId, 'Event');
+  const hasTier = [...store.tiers.values()].some((tier) => tier.eventId === eventId);
+  if (!hasTier) {
+    throw new DomainError('INVALID_STATE', 'Add a ticket tier before publishing');
+  }
+  event.status = 'published';
+  return { ...event };
+}
+
+// Hides the event again. Its tiers and bookings are not changed.
+export function unpublishEvent(store, eventId) {
+  requireStore(store);
+  const event = findById(store.events, eventId, 'Event');
+  event.status = 'draft';
+  return { ...event };
+}
+
+// One summary per event, with numbers worked out from its tiers.
+export function listEventSummaries(store, { publishedOnly = true } = {}) {
+  requireStore(store);
+  if (typeof publishedOnly !== 'boolean') throw invalid('publishedOnly must be true or false');
+
+  const events = [...store.events.values()].filter(
+    (event) => !publishedOnly || event.status === 'published',
+  );
+  return events.map((event) => {
+    const tiers = [...store.tiers.values()].filter((tier) => tier.eventId === event.id);
+    return {
+      ...event,
+      tierCount: tiers.length,
+      minPriceCents: tiers.length ? Math.min(...tiers.map((tier) => tier.priceCents)) : null,
+      seatsLeft: tiers.reduce((total, tier) => total + tier.capacity - tier.sold, 0),
+    };
+  });
 }
 
 export function addTier(store, eventId, details) {

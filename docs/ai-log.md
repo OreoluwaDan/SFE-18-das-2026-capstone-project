@@ -7,3 +7,20 @@
 - **What the AI returned:** package.json, errors.js, ids.js, waitlistQueue.js, inventory.js, demo.js and benchmark-lookup.js. It added a peekNextOnWaitlist function, and a NOT_SOLD_OUT check taken from Build 8's story S11. The AI also ran the demo, benchmark and temporary edge-case checks, which passed.
 - **What was wrong (or "nothing was wrong"):** We found no errors when running the demo and benchmark. The prompt's function list had no way to name the next person on the waitlist. Known limits: a person can join a waitlist twice, and freed seats are not held for people waiting.
 - **What we changed:** No code fixes. We accepted peekNextOnWaitlist, which names the next person without removing them, and the NOT_SOLD_OUT check.
+
+
+
+## Build 2
+
+### Prompt 1: S04 criteria and user stories
+- **What we asked:** Help understanding and writing S04's acceptance criteria. We answered three questions about publishing and unpublishing, then continued to the backlog document.
+- **What the AI returned:** Guiding questions, our answers in Given/When/Then form with added detail (INVALID_STATE, draft status, no deletion), and a draft docs/user-stories.md that closely follows the lecturer's wording.
+- **What was wrong (or "nothing was wrong"):** We have not identified an error in the AI's result. Our first answer about public visibility after publishing was incorrect or unclear, and we corrected it.
+- **What we changed:** We clarified that drafts are hidden and published events are visible.
+
+
+### Prompt 2: Build 2 prompt (docs/build-2.md)
+- **What we asked:** The Build 2 prompt: stable merge sort, publishing and event summaries, search and filters, tests and npm test. We had shared the prompt text with S04 still blank, and agreed S04's criteria in chat. We then asked to continue, which the AI took as approval of its plan.
+- **What the AI returned:** sorting.js, eventSearch.js and dates.js, changes to inventory.js and package.json, and three test files. It added unpublishEvent. In the AI's copy, 33 tests passed.
+- **What was wrong (or "nothing was wrong"):** Our npm test, demo and benchmark checks passed. The prompt left out an unpublish function, and S05's same-day ordering is unclear. We have not yet done a code walkthrough. Known gaps: no organizer permission checks, and draft events can be booked.
+- **What we changed:** No fixes to the AI's code. We kept unpublishEvent and sorting by start time before title.
