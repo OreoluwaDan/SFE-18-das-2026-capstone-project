@@ -6,23 +6,23 @@ Parts marked **planned** do not exist in the code yet.
 
 ```mermaid
 flowchart TD
-  routes["Routes (HTTP)"] --> services["Services (planned)"]
+  routes["Routes (HTTP)"] --> services["Services"]
   services --> rules["Domain rules"]
-  services --> repositories["Repositories (planned)"]
-  repositories --> data[("Data store (planned)")]
+  services --> repositories["Repositories"]
+  repositories --> data[("Data store (in memory)")]
 ```
 
 - **Routes** may translate between HTTP and service calls, but may not contain business rules or access data directly.
-- **Services** (planned) may coordinate domain rules and repositories, but may not depend on HTTP or call routes.
+- **Services** may coordinate domain rules and repositories, but may not depend on HTTP or call routes.
 - **Domain rules** may check and apply business rules, but may not use HTTP, files or a database, or call services, repositories or routes.
-- **Repositories** (planned) may read and write data, but may not make business decisions or call services, rules or routes.
-- **Data store** (planned) may hold data, but may not call any application layer.
+- **Repositories** may read and write data, but may not make business decisions or call services, rules or routes.
+- **Data store** may hold data, but may not call any application layer.
 
-Today the server has only the `/health` route and serves files from `public/`. The Build 1 and 2 rules in `src/domain/inventory.js` still keep their own data in memory.
+The API uses these layers. `src/wiring.js` connects them and passes the repository and mock payment gateway (`src/lib/`) into the services. The terminal demo still uses `src/domain/inventory.js` with its own store.
 
 ## Data model
 
-This is the intended model. Today there are no user records: a booking stores `userId` as plain text, and events have no `organizerId`.
+This is the intended model. There are no user records yet: `organizerId` and `userId` are plain text from the `x-user-id` header. Events created by the terminal demo have no `organizerId`.
 
 ```mermaid
 erDiagram
@@ -39,7 +39,7 @@ erDiagram
   }
   EVENTS {
     string id PK
-    string organizerId FK "planned"
+    string organizerId FK "no user record yet"
     string title
     string city
     string venue
@@ -88,4 +88,4 @@ stateDiagram-v2
 | `refunded` | none (final) |
 | `checked_in` | none (final) |
 
-Every other move, including staying in the same state, throws `INVALID_TRANSITION`. The rules are in `src/domain/bookingStateMachine.js`. The booking functions in `inventory.js` do not use it yet.
+Every other move, including staying in the same state, throws `INVALID_TRANSITION`. The rules are in `src/domain/bookingStateMachine.js`. The API booking service uses it. The older functions in `inventory.js` do not.

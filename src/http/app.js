@@ -22,7 +22,15 @@ const CONTENT_TYPES = {
 };
 
 // Any other DomainError code becomes 400.
-const STATUS_BY_CODE = { NOT_FOUND: 404 };
+const STATUS_BY_CODE = {
+  UNAUTHENTICATED: 401,
+  PAYMENT_DECLINED: 402,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  SOLD_OUT: 409,
+  INVALID_STATE: 409,
+  INVALID_TRANSITION: 409,
+};
 
 // File system errors that simply mean "there is no such file".
 const MISSING_FILE_CODES = ['ENOENT', 'ENOTDIR', 'EISDIR', 'ENAMETOOLONG'];
@@ -94,7 +102,8 @@ export function createApp({ router = new Router(), publicDirectory = PUBLIC_DIRE
 
       if (route) {
         const query = Object.fromEntries(searchParams);
-        const result = await route.handler({ params: route.params, query, body });
+        const { headers } = request;
+        const result = await route.handler({ params: route.params, query, body, headers });
         sendJson(response, result.status, result.body);
       } else if (!isApi && (request.method === 'GET' || request.method === 'HEAD')) {
         await serveFile(response, pathname, publicDirectory);

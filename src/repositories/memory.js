@@ -1,0 +1,53 @@
+// Stores data in memory. It only reads and writes: no business rules here.
+// Records are copied in and out, like a real database, so changing a returned
+// object does not change what is stored. All data is lost on restart.
+const copy = (record) => (record === undefined ? undefined : structuredClone(record));
+
+export function createMemoryRepository() {
+  const events = new Map(); // id -> event
+  const tiers = new Map(); // id -> tier
+  const bookings = new Map(); // reference -> booking
+
+  const save = (map, key, record) => {
+    map.set(key, copy(record));
+    return copy(record);
+  };
+
+  return {
+    async insertEvent(event) {
+      return save(events, event.id, event);
+    },
+    async findEvent(id) {
+      return copy(events.get(id));
+    },
+    async updateEvent(event) {
+      return save(events, event.id, event);
+    },
+    async listEvents() {
+      return [...events.values()].map(copy);
+    },
+
+    async insertTier(tier) {
+      return save(tiers, tier.id, tier);
+    },
+    async findTier(id) {
+      return copy(tiers.get(id));
+    },
+    async updateTier(tier) {
+      return save(tiers, tier.id, tier);
+    },
+    async listTiersForEvent(eventId) {
+      return [...tiers.values()].filter((tier) => tier.eventId === eventId).map(copy);
+    },
+
+    async insertBooking(booking) {
+      return save(bookings, booking.reference, booking);
+    },
+    async findBookingByReference(reference) {
+      return copy(bookings.get(reference));
+    },
+    async updateBooking(booking) {
+      return save(bookings, booking.reference, booking);
+    },
+  };
+}

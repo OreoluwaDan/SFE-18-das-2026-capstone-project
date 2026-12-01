@@ -34,3 +34,13 @@
 - **What the AI returned:** docs/architecture.md, bookingStateMachine.js, router.js, app.js, config.js, server.js, public/index.html, a start script and three test files. In the AI's copy, 69 tests passed.
 - **What was wrong (or "nothing was wrong"):** Our tests, demo and /health check found no errors. Known gaps: the booking functions do not use the state machine yet, and request size is not limited.
 - **What we changed:** No fixes to the AI's code.
+
+
+
+## Build 4
+
+### Prompt 1: Build 4 prompt (docs/build-4.md)
+- **What we asked:** The lecturer's Build 4 prompt: in-memory repository, event and booking services, mock payment, API routes, curl examples and API tests. We pasted it after seeing the AI's plan, and the AI took that as approval.
+- **What the AI returned:** The repository, services, mock gateway, routes, wiring, shared validation, API examples, architecture updates and API tests. It added unpublish and view-event routes.
+- **What was wrong (or "nothing was wrong"):** We found no code errors: 89 tests passed, the demo ran and our curl checks gave the expected results. The first instructions for the curl checks were unclear to us, so the AI explained them one step at a time. Our first booking attempt returned VALIDATION ("tierId is required"), most likely because TIER_ID was not saved in Git Bash. It worked after we saved it. Known limits: requests at the same moment are not safe, and x-user-id is not secure login.
+- **What we changed:** No fixes to the AI's code.
