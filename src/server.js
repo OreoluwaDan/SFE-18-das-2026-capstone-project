@@ -1,8 +1,8 @@
 // Run with: npm start
 import { PORT } from './config.js';
-import { createApp } from './http/app.js';
+import { createTicketingApp } from './wiring.js';
 
-const server = createApp();
+const server = createTicketingApp();
 
 server.listen(PORT, () => {
   console.log(`Server running at http://localhost:${server.address().port}`);

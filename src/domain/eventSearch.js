@@ -97,3 +97,15 @@ export function sortEvents(summaries, sortBy = 'date') {
 export function searchEvents(summaries, criteria, sortBy) {
   return sortEvents(filterEvents(summaries, criteria), sortBy);
 }
+
+
+
+// What an event list shows: the event plus numbers worked out from its tiers.
+export function summarizeEvent(event, tiers) {
+  return {
+    ...event,
+    tierCount: tiers.length,
+    minPriceCents: tiers.length ? Math.min(...tiers.map((tier) => tier.priceCents)) : null,
+    seatsLeft: tiers.reduce((total, tier) => total + tier.capacity - tier.sold, 0),
+  };
+}
