@@ -2,7 +2,7 @@
 
 One `curl` call for each route. On Windows, run these in **Git Bash**, not PowerShell.
 
-Start the server in one terminal with `npm start`, and run the calls in a second one. Data is held in memory, so it is lost when the server stops.
+Start the server in one terminal with `npm start`, and run the calls in a second one. Data is saved in `data/ticketing.db`, so it stays after the server stops.
 
 Calls that change data need an `x-user-id` header. This is **not secure login**.
 

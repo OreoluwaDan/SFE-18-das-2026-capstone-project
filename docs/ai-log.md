@@ -44,3 +44,13 @@
 - **What the AI returned:** The repository, services, mock gateway, routes, wiring, shared validation, API examples, architecture updates and API tests. It added unpublish and view-event routes.
 - **What was wrong (or "nothing was wrong"):** We found no code errors: 89 tests passed, the demo ran and our curl checks gave the expected results. The first instructions for the curl checks were unclear to us, so the AI explained them one step at a time. Our first booking attempt returned VALIDATION ("tierId is required"), most likely because TIER_ID was not saved in Git Bash. It worked after we saved it. Known limits: requests at the same moment are not safe, and x-user-id is not secure login.
 - **What we changed:** No fixes to the AI's code.
+
+
+
+## Build 5
+
+### Prompt 1: SQLite and reproducing overselling (docs/build-5.md)
+- **What we asked:** Move the data to SQLite, add seeding and a demo of 50 simultaneous bookings for 1 seat, without fixing overselling. We pasted the Build 5 instructions after seeing the AI's plan, and the AI took that as approval for Prompt 1 only.
+- **What the AI returned:** The schema, database connection, SQLite repository, seed and oversell scripts, database settings, SQLite tests and document updates. It adds placeholder user rows because login does not exist yet. In the AI's copy, 95 tests passed and the demo made 50 bookings for 1 seat while recording 1 seat sold. In the AI's separate HTTP check (5 runs of 50 requests), only 1 booking succeeded each time, so the demo shows the problem through direct service calls, not through HTTP.
+- **What was wrong (or "nothing was wrong"):** We found no errors in our checks: 95 tests passed, seeding worked, data survived a server restart, and the demo showed 50 bookings for 1 seat. The overselling problem is still unfixed on purpose.
+- **What we changed:** No fixes to the AI's code.

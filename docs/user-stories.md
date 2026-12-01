@@ -71,6 +71,10 @@ Criteria for the other stories will be added in the Builds that deliver them.
 3. **Given** a cancelled booking, **when** someone tries to pay for it, **then** the request is rejected with `INVALID_TRANSITION`.
 4. **Given** a booking that is already paid, **when** the attendee pays again, **then** the request is rejected and the card is charged only once.
 
+### S08: The last ticket is sold to only one person
+1. **Given** exactly 1 seat left, **when** 50 attendees try to book it at the same moment, **then** exactly 1 booking succeeds, 49 get `SOLD_OUT`, and seats sold never exceeds capacity.
+2. **Given** the database fix is removed, **when** the overselling test runs, **then** the test fails.
+
 ### S16: Automated tests
 1. (Build 2) **Given** the project, **when** someone runs `npm test`, **then** every test runs and the command fails if any test fails.
 2. (Build 9) **Given** a push to GitHub, **when** the workflow runs, **then** `npm test` runs automatically, and a failing test shows as a failed check.
