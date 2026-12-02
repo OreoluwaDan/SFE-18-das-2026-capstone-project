@@ -19,6 +19,7 @@ flowchart TD
 - **Data store** may hold data, but may not call any application layer.
 
 The API uses these layers. `src/wiring.js` connects them and passes the repository and mock payment gateway (`src/lib/`) into the services. The server uses `src/repositories/sqlite.js`, with tables in `src/db/schema.sql`. Most API tests use `src/repositories/memory.js`. The terminal demo still uses `src/domain/inventory.js` with its own store.
+Seats are reserved and released by the repository in one SQL statement (`reserveSeats` and `releaseSeats`), so two requests cannot take the same last seat.
 
 ## Data model
 

@@ -72,6 +72,25 @@ export function createSqliteRepository(db) {
       );
       return findTier(tier.id);
     },
+        // Takes the seats in ONE statement, so the check and the change cannot be
+    // split by another request. Returns true if we got them, false if not enough
+    // seats were left. This is the Build 5 overselling fix.
+    async reserveSeats(tierId, quantity) {
+      const result = run(
+        'UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity',
+        quantity, tierId, quantity,
+      );
+      return result.changes === 1;
+    },
+    // Gives seats back in one statement. Returns false if that would take sold
+    // below 0, so the same seats cannot be given back twice.
+    async releaseSeats(tierId, quantity) {
+      const result = run(
+        'UPDATE ticket_tiers SET sold = sold - ? WHERE id = ? AND sold - ? >= 0',
+        quantity, tierId, quantity,
+      );
+      return result.changes === 1;
+    },
     async listTiersForEvent(eventId) {
       return all('SELECT * FROM ticket_tiers WHERE eventId = ? ORDER BY rowid', eventId);
     },
