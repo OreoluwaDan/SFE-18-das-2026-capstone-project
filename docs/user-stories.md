@@ -1,6 +1,6 @@
 # Product Backlog: User Stories
 
-Source: the lecturer's course backlog and Build 2 instructions. S04's acceptance criteria are our own.
+Source: the lecturer's course backlog and Build instructions. S04's acceptance criteria are our own.
 
 ## Roles
 
@@ -33,7 +33,7 @@ Source: the lecturer's course backlog and Build 2 instructions. S04's acceptance
 
 **Stretch:** organizer sales dashboard, per-seat tickets, promo codes, waitlist notifications, partial refunds, organizer cancels the whole event.
 
-## Acceptance criteria for Build 2
+## Acceptance criteria
 
 Criteria for the other stories will be added in the Builds that deliver them.
 
@@ -64,6 +64,16 @@ Criteria for the other stories will be added in the Builds that deliver them.
 1. **Given** a published event with 3 seats left in General, **when** an attendee books 2, **then** a pending booking is created for 2 seats, priced in whole cents, and 1 seat is left.
 2. **Given** 1 seat left, **when** an attendee books 2, **then** the booking is rejected with `SOLD_OUT` and nothing changes.
 3. **Given** any tier, **when** the quantity is 0, negative, fractional or more than 10, **then** the request is rejected with `VALIDATION`.
+
+### S07: Pay for a booking (mock payment)
+1. **Given** a pending booking, **when** the attendee pays with a valid mock card, **then** the booking becomes paid and the reference code is shown.
+2. **Given** a pending booking, **when** the mock card is declined, **then** the request is rejected with `PAYMENT_DECLINED`, the booking stays pending, and the attendee can try again.
+3. **Given** a cancelled booking, **when** someone tries to pay for it, **then** the request is rejected with `INVALID_TRANSITION`.
+4. **Given** a booking that is already paid, **when** the attendee pays again, **then** the request is rejected and the card is charged only once.
+
+### S08: The last ticket is sold to only one person
+1. **Given** exactly 1 seat left, **when** 50 attendees try to book it at the same moment, **then** exactly 1 booking succeeds, 49 get `SOLD_OUT`, and seats sold never exceeds capacity.
+2. **Given** the database fix is removed, **when** the overselling test runs, **then** the test fails.
 
 ### S16: Automated tests
 1. (Build 2) **Given** the project, **when** someone runs `npm test`, **then** every test runs and the command fails if any test fails.

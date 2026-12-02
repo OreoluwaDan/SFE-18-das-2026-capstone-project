@@ -44,3 +44,23 @@
 - **What the AI returned:** The repository, services, mock gateway, routes, wiring, shared validation, API examples, architecture updates and API tests. It added unpublish and view-event routes.
 - **What was wrong (or "nothing was wrong"):** We found no code errors: 89 tests passed, the demo ran and our curl checks gave the expected results. The first instructions for the curl checks were unclear to us, so the AI explained them one step at a time. Our first booking attempt returned VALIDATION ("tierId is required"), most likely because TIER_ID was not saved in Git Bash. It worked after we saved it. Known limits: requests at the same moment are not safe, and x-user-id is not secure login.
 - **What we changed:** No fixes to the AI's code.
+
+
+
+## Build 5
+
+### Prompt 1: SQLite and reproducing overselling (docs/build-5.md)
+- **What we asked:** Move the data to SQLite, add seeding and a demo of 50 simultaneous bookings for 1 seat, without fixing overselling. We pasted the Build 5 instructions after seeing the AI's plan, and the AI took that as approval for Prompt 1 only.
+- **What the AI returned:** The schema, database connection, SQLite repository, seed and oversell scripts, database settings, SQLite tests and document updates. It adds placeholder user rows because login does not exist yet. In the AI's copy, 95 tests passed and the demo made 50 bookings for 1 seat while recording 1 seat sold. In the AI's separate HTTP check (5 runs of 50 requests), only 1 booking succeeded each time, so the demo shows the problem through direct service calls, not through HTTP.
+- **What was wrong (or "nothing was wrong"):** We found no errors in our checks: 95 tests passed, seeding worked, data survived a server restart, and the demo showed 50 bookings for 1 seat. The overselling problem is still unfixed on purpose.
+- **What we changed:** No fixes to the AI's code.
+
+### Prompt 2: Fix overselling (docs/build-5.md)
+- **What we asked:** Fix overselling in the database, with one atomic statement. Explain why a lock variable and checking twice do not work. Add an oversell test that fails without the fix, and show the demo before and after.
+- **What the AI returned:** `reserveSeats` and `releaseSeats` in both repositories, a changed booking service, and `test/oversell.test.js`. It also changed `cancel`, because the old code saved a stale `sold` number that could undo the fix, and it releases seats if saving a booking fails. In the AI's copy, 104 tests passed. With the old booking code restored, 6 failed. The demo went from 50 bookings for 1 seat to 1 booking and 49 SOLD_OUT.
+- **What was wrong (or "nothing was wrong"):** We found no errors in the new code: 104 tests passed and the demo showed 1 booking and 49 SOLD_OUT. We did not remove the fix ourselves to watch the tests fail. The AI did this in its own copy, and 6 tests failed. Why a lock variable fails: it only exists in one program's memory, so it cannot protect the database when more than one server runs, and checking the flag and then setting it are separate steps with the same gap. Why checking twice fails: it only makes the gap smaller, because another request can still save between the second check and the save.
+- **What we changed:** No fixes to the AI's code.
+
+## Known limits after Build 5
+- Two payments or cancellations of the same booking at the same moment could still pass the state check together.
+- The demo uses direct service calls, and `node:sqlite` is experimental.

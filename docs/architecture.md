@@ -9,7 +9,7 @@ flowchart TD
   routes["Routes (HTTP)"] --> services["Services"]
   services --> rules["Domain rules"]
   services --> repositories["Repositories"]
-  repositories --> data[("Data store (in memory)")]
+  repositories --> data[("Data store (SQLite)")]
 ```
 
 - **Routes** may translate between HTTP and service calls, but may not contain business rules or access data directly.
@@ -18,28 +18,29 @@ flowchart TD
 - **Repositories** may read and write data, but may not make business decisions or call services, rules or routes.
 - **Data store** may hold data, but may not call any application layer.
 
-The API uses these layers. `src/wiring.js` connects them and passes the repository and mock payment gateway (`src/lib/`) into the services. The terminal demo still uses `src/domain/inventory.js` with its own store.
+The API uses these layers. `src/wiring.js` connects them and passes the repository and mock payment gateway (`src/lib/`) into the services. The server uses `src/repositories/sqlite.js`, with tables in `src/db/schema.sql`. Most API tests use `src/repositories/memory.js`. The terminal demo still uses `src/domain/inventory.js` with its own store.
+Seats are reserved and released by the repository in one SQL statement (`reserveSeats` and `releaseSeats`), so two requests cannot take the same last seat.
 
 ## Data model
 
-This is the intended model. There are no user records yet: `organizerId` and `userId` are plain text from the `x-user-id` header. Events created by the terminal demo have no `organizerId`.
+The tables are in `src/db/schema.sql`. Until Build 7, `organizerId` and `userId` come from the `x-user-id` header. SQLite saves a placeholder user row with only the id. It is not an account. The in-memory repository has no user records, and events made by the terminal demo have no `organizerId`.
 
 ```mermaid
 erDiagram
-  USERS ||--o{ EVENTS : "organizes (planned)"
-  USERS ||--o{ BOOKINGS : "makes (planned)"
+  USERS ||--o{ EVENTS : organizes
+  USERS ||--o{ BOOKINGS : makes
   EVENTS ||--o{ TICKET_TIERS : offers
   TICKET_TIERS ||--o{ BOOKINGS : has
 
   USERS {
-    string id PK "planned"
-    string name "planned"
-    string email "planned"
-    string role "planned"
+    string id PK
+    string name "empty until signup"
+    string email UK "empty until signup"
+    string role "empty until signup"
   }
   EVENTS {
     string id PK
-    string organizerId FK "no user record yet"
+    string organizerId FK
     string title
     string city
     string venue
@@ -57,11 +58,12 @@ erDiagram
   BOOKINGS {
     string id PK
     string reference UK
-    string userId FK "no user record yet"
+    string userId FK
     string tierId FK
     int quantity
     int amountCents
     string status
+    string chargeId "set after payment"
   }
 ```
 
@@ -88,4 +90,4 @@ stateDiagram-v2
 | `refunded` | none (final) |
 | `checked_in` | none (final) |
 
-Every other move, including staying in the same state, throws `INVALID_TRANSITION`. The rules are in `src/domain/bookingStateMachine.js`. The API booking service uses it. The older functions in `inventory.js` do not.
+Every other move, including staying in the same state, throws `INVALID_TRANSITION`. The rules are in `src/domain/bookingStateMachine.js`. The API booking service uses it. The older functions in `inventory.js` do not.  

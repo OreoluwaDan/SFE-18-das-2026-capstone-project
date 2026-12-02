@@ -1,11 +1,11 @@
 // Booking rules for the API: book, pay and cancel.
-// KNOWN PROBLEM, fixed in Build 5: there is an "await" between reading a record
-// and saving it, so requests at the same moment can use out-of-date data.
+// Seats are taken and given back by the repository in one step (reserveSeats and
+// releaseSeats), never by reading "sold" here and saving a new number later.
+// That is what stops two requests from taking the same last seat.
 import { assertTransition } from '../domain/bookingStateMachine.js';
 import { DomainError } from '../domain/errors.js';
 import { newId, newReference } from '../domain/ids.js';
 import {
-  assertSeatsAvailable,
   requireObject,
   requireQuantity,
   requireText,
@@ -46,7 +46,6 @@ export function createBookingService({ repository, paymentGateway }) {
       if (event?.status !== 'published') {
         throw new DomainError('INVALID_STATE', 'This event is not open for booking');
       }
-      assertSeatsAvailable(tier, quantity);
 
       const booking = {
         id: newId(),
@@ -57,8 +56,21 @@ export function createBookingService({ repository, paymentGateway }) {
         amountCents: tier.priceCents * quantity,
         status: 'pending',
       };
-      await repository.updateTier({ ...tier, sold: tier.sold + quantity });
-      return toPublic(await repository.insertBooking(booking));
+
+      // One atomic step: check for room AND take the seats. Nothing else here
+      // checks seats, because a second check could be out of date.
+      if (!(await repository.reserveSeats(tierId, quantity))) {
+        const { capacity, sold } = (await repository.findTier(tierId)) ?? tier;
+        const seatsLeft = Math.max(0, capacity - sold);
+        throw new DomainError('SOLD_OUT', `Only ${seatsLeft} ticket(s) left in ${tier.name}`);
+      }
+      try {
+        return toPublic(await repository.insertBooking(booking));
+      } catch (error) {
+        // Never keep seats that have no booking.
+        await repository.releaseSeats(tierId, quantity);
+        throw error;
+      }
     },
 
     async pay(actorId, reference, input) {
@@ -87,8 +99,7 @@ export function createBookingService({ repository, paymentGateway }) {
       }
       assertTransition(booking.status, 'cancelled');
 
-      const tier = await repository.findTier(booking.tierId);
-      await repository.updateTier({ ...tier, sold: tier.sold - booking.quantity });
+      await repository.releaseSeats(booking.tierId, booking.quantity);
       return toPublic(await repository.updateBooking({ ...booking, status: 'cancelled' }));
     },
   };
