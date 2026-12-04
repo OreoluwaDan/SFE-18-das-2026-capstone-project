@@ -59,17 +59,22 @@ Criteria for the other stories will be added in the Builds that deliver them.
 5. **Given** an event at 5 PM on 5 December, **when** the attendee filters up to the date 2026-12-05, **then** that event is included.
 6. **Given** a bad date, a price that is not a whole number, or an unknown sort option, **when** the attendee searches, **then** the request is rejected with `VALIDATION`.
 7. **Given** any list of events, **when** it is searched, filtered or sorted, **then** the original list is unchanged.
+8. (Build 6, on the screen) **Given** the browse page, **when** the attendee types a search or picks a city, a maximum price or a sort, **then** the list on the screen updates and the address keeps the choices.
 
 ### S06: Book tickets
 1. **Given** a published event with 3 seats left in General, **when** an attendee books 2, **then** a pending booking is created for 2 seats, priced in whole cents, and 1 seat is left.
 2. **Given** 1 seat left, **when** an attendee books 2, **then** the booking is rejected with `SOLD_OUT` and nothing changes.
 3. **Given** any tier, **when** the quantity is 0, negative, fractional or more than 10, **then** the request is rejected with `VALIDATION`.
+4. (Build 6, on the screen) **Given** a sold-out tier, **when** the attendee views the event, **then** the tier is marked "Sold out" and cannot be booked.
+5. (Build 6, on the screen) **Given** a tier with 6 seats left, **when** the attendee picks a quantity, **then** it cannot go above 6, and never above 10.
 
 ### S07: Pay for a booking (mock payment)
 1. **Given** a pending booking, **when** the attendee pays with a valid mock card, **then** the booking becomes paid and the reference code is shown.
 2. **Given** a pending booking, **when** the mock card is declined, **then** the request is rejected with `PAYMENT_DECLINED`, the booking stays pending, and the attendee can try again.
 3. **Given** a cancelled booking, **when** someone tries to pay for it, **then** the request is rejected with `INVALID_TRANSITION`.
 4. **Given** a booking that is already paid, **when** the attendee pays again, **then** the request is rejected and the card is charged only once.
+5. (Build 6, on the screen) **Given** a booking in checkout, **then** a countdown shows how long the seats are held.
+6. (Build 6, on the screen) **Given** a declined mock card, **when** the attendee pays, **then** an error is shown, the typed details stay, and the attendee can try again.
 
 ### S08: The last ticket is sold to only one person
 1. **Given** exactly 1 seat left, **when** 50 attendees try to book it at the same moment, **then** exactly 1 booking succeeds, 49 get `SOLD_OUT`, and seats sold never exceeds capacity.

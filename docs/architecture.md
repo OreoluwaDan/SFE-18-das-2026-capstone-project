@@ -21,6 +21,20 @@ flowchart TD
 The API uses these layers. `src/wiring.js` connects them and passes the repository and mock payment gateway (`src/lib/`) into the services. The server uses `src/repositories/sqlite.js`, with tables in `src/db/schema.sql`. Most API tests use `src/repositories/memory.js`. The terminal demo still uses `src/domain/inventory.js` with its own store.
 Seats are reserved and released by the repository in one SQL statement (`reserveSeats` and `releaseSeats`), so two requests cannot take the same last seat.
 
+## Website (Build 6)
+
+```mermaid
+flowchart LR
+  pages["Pages (home.js, event.js)"] --> api["api.js"]
+  api --> mock[("mockData.js")]
+  pages --> ui["ui.js, layout.js, poster.js"]
+```
+
+- The pages only draw the screen and react to clicks. Every piece of data comes from `public/js/api.js`, and no page calls `fetch`.
+- `api.js` has the same functions and answer shapes as the real API (`listEvents`, `getEvent`, `createBooking`, `pay`, plus `cancelBooking`). For now it reads and changes the fake data in `mockData.js`. In Build 7 only the inside of `api.js` changes.
+- `ui.js` holds `el()` (builds elements with `textContent`, never `innerHTML`), the one price formatter, the date formatters and the small rules for quantity and the hold countdown. These are tested in `test/frontend.test.js`.
+- The server only serves the files in `public/`. The website has no build step.
+
 ## Data model
 
 The tables are in `src/db/schema.sql`. Until Build 7, `organizerId` and `userId` come from the `x-user-id` header. SQLite saves a placeholder user row with only the id. It is not an account. The in-memory repository has no user records, and events made by the terminal demo have no `organizerId`.
