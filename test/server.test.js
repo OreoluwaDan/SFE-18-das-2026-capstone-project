@@ -51,7 +51,7 @@ describe('server', () => {
   test('serves the home page from public/', async () => {
     const result = await send('/');
     assert.equal(result.status, 200);
-    assert.match(result.text, /<h1>Event Ticketing<\/h1>/);
+    assert.match(result.text, /<h1 [^>]*>What’s on<\/h1>/);
   });
 
   test('unknown API paths and missing files are JSON 404s', async () => {

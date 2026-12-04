@@ -3,10 +3,18 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Event Ticketing</title>
+    <meta name="color-scheme" content="dark light">
+    <title>Events · Seatly</title>
+    <link rel="stylesheet" href="/css/styles.css">
+    <script type="module" src="/js/pages/home.js"></script>
   </head>
   <body>
-    <h1>Event Ticketing</h1>
-    <p>The server is running. The website arrives in Build 6.</p>
+    <a class="skip" href="#main">Skip to events</a>
+    <div id="header"></div>
+    <main id="main" class="wrap">
+      <h1 class="page-title" tabindex="-1">What’s on</h1>
+      <div id="content"></div>
+      <noscript><p class="notice">Seatly needs JavaScript to show events.</p></noscript>
+    </main>
   </body>
 </html>
