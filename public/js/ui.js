@@ -136,3 +136,62 @@ export function validateCardForm({ name, number, expiry, code }, tokenForCard) {
   if (!/^\d{3,4}$/.test(code.trim())) problems.code = 'Enter the 3 or 4 digit security code.';
   return problems;
 }
+
+
+// ---- Organizer form helpers
+
+// What an organizer types as a price, in naira, becomes whole cents.
+// '5000' -> 500000, '5,000.50' -> 500050, '12.345' -> null (not a price).
+export function nairaToCents(text) {
+  const clean = String(text).trim().replace(/[,\s₦]/g, '');
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(clean)) return null;
+  const [naira, kobo = ''] = clean.split('.');
+  return Number(naira) * 100 + Number(kobo.padEnd(2, '0'));
+}
+
+// A date and time typed as Lagos time ('2026-12-19T17:00') becomes the
+// universal time the API wants ('2026-12-19T16:00:00.000Z'). Null if it is not a real time.
+export function lagosInputToIso(text) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)) return null;
+  const time = Date.parse(`${text}:00+01:00`);
+  if (Number.isNaN(time)) return null;
+  // JavaScript turns 30 February into 2 March, so check nothing rolled over.
+  const lagosClock = new Date(time + 60 * 60 * 1000).toISOString().slice(0, 16);
+  return lagosClock === text ? new Date(time).toISOString() : null;
+}
+
+// ---- Form fields shared by the login and organizer pages
+
+// A label, an input and a place for its error message, joined with aria-describedby.
+export function formField({ id, label, type = 'text', autocomplete, inputmode, placeholder, className }) {
+  const error = el('p', { class: 'error', id: `${id}-error` });
+  const input = el('input', {
+    id,
+    name: id,
+    type,
+    class: className,
+    placeholder,
+    autocomplete,
+    inputmode,
+    'aria-describedby': `${id}-error`,
+  });
+  return { input, error, wrap: el('div', { class: 'field' }, [el('label', { for: id, text: label }), input, error]) };
+}
+
+export function clearFieldProblems(fields) {
+  for (const { input, error } of Object.values(fields)) {
+    input.removeAttribute('aria-invalid');
+    error.textContent = '';
+  }
+}
+
+// problems is { fieldName: message }. Returns true if there were any, and moves focus to the first.
+export function showFieldProblems(fields, problems) {
+  const names = Object.keys(problems);
+  for (const name of names) {
+    fields[name].input.setAttribute('aria-invalid', 'true');
+    fields[name].error.textContent = problems[name];
+  }
+  if (names.length > 0) fields[names[0]].input.focus();
+  return names.length > 0;
+}

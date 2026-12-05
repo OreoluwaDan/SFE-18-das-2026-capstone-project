@@ -904,3 +904,189 @@ fieldset {
     animation: none !important;
   }
 }
+
+
+/* ---- Accounts, my tickets and the organizer dashboard (Build 7) ---- */
+.nav-button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.auth {
+  max-width: 440px;
+  padding: 44px 0 96px;
+}
+.auth .lead {
+  color: var(--muted);
+  font-size: 18px;
+  margin-bottom: 28px;
+}
+.auth .alert {
+  margin-bottom: 22px;
+}
+.roles {
+  margin-bottom: 22px;
+}
+.roles legend {
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 10px;
+  padding: 0;
+}
+.auth .link-button {
+  margin-top: 14px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.actions .btn,
+.card .btn {
+  width: auto;
+  padding: 0 24px;
+}
+.btn.ghost {
+  background: none;
+  color: var(--text);
+  border: 1px solid var(--ctl);
+}
+.btn.ghost:disabled {
+  background: none;
+  border-color: var(--line);
+}
+.btn.small {
+  height: 46px;
+  font-size: 16px;
+}
+.cards {
+  display: grid;
+  gap: 20px;
+  padding-bottom: 96px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px;
+}
+.card h2,
+.card h3 {
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.card a:hover {
+  text-decoration: underline;
+}
+.card > h2 {
+  margin-bottom: 18px;
+}
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.meta {
+  color: var(--muted);
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.card .line {
+  margin-top: 12px;
+}
+.card .line b {
+  font-weight: 700;
+  color: var(--text);
+}
+.reference-small {
+  letter-spacing: 0.08em;
+}
+.card .note,
+.card .alert {
+  margin-top: 16px;
+}
+.status {
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 20px;
+  border: 1px solid var(--ctl);
+  color: var(--muted);
+}
+.status.paid,
+.status.published {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.status.cancelled,
+.status.refunded {
+  color: var(--off);
+  border-color: var(--line);
+}
+.tiers {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.tier-form {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.three {
+  display: grid;
+  grid-template-columns: 2fr 1.3fr 1fr;
+  gap: 18px;
+}
+.tier-form .field {
+  margin-bottom: 16px;
+}
+.card .actions {
+  margin-top: 22px;
+}
+.success {
+  color: var(--text);
+  font-weight: 500;
+  margin: 14px 0 32px;
+  min-height: 1.5em;
+}
+.card .two {
+  margin-bottom: 0;
+}
+@media (max-width: 720px) {
+  .nav-events {
+    display: none;
+  }
+  .nav-link {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .bar-right {
+    gap: 8px;
+  }
+  .theme-toggle {
+    width: 40px;
+    height: 40px;
+  }
+  .logo {
+    font-size: 19px;
+  }
+  .card {
+    padding: 20px;
+  }
+  .three {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .three .field:first-child {
+    grid-column: 1 / -1;
+  }
+  .auth {
+    padding-top: 24px;
+  }
+}
