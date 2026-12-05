@@ -17,23 +17,32 @@ const bookingService = createBookingService({
   paymentGateway: createMockPaymentGateway(),
 });
 
-const event = await eventService.createEvent('demo-organizer', {
+// The database needs real user rows. These have no password: nobody can log in as them.
+const addUser = async (name, role) => {
+  await repository.insertUser({ id: name, email: `${name}@example.invalid`, role, passwordHash: 'no-password' });
+  return { id: name, role };
+};
+const organizer = await addUser('demo-organizer', 'organizer');
+const attendees = [];
+for (let index = 1; index <= PEOPLE; index += 1) attendees.push(await addUser(`attendee-${index}`, 'attendee'));
+
+const event = await eventService.createEvent(organizer, {
   title: 'Last Ticket Show',
   city: 'Lagos',
   startsAt: '2026-12-19T17:00:00Z',
 });
-const tier = await eventService.addTier('demo-organizer', event.id, {
+const tier = await eventService.addTier(organizer, event.id, {
   name: 'General',
   priceCents: 500000,
   capacity: 1,
 });
-await eventService.publishEvent('demo-organizer', event.id);
+await eventService.publishEvent(organizer, event.id);
 
 // All 50 requests start before any has finished. Each one catches its own
 // refusal, so Promise.all waits for all of them.
 const results = await Promise.all(
-  Array.from({ length: PEOPLE }, (_, index) =>
-    bookingService.book(`attendee-${index + 1}`, { tierId: tier.id, quantity: 1 }).then(
+  attendees.map((attendee) =>
+    bookingService.book(attendee, { tierId: tier.id, quantity: 1 }).then(
       () => 'booked',
       (error) => error.code ?? error.message,
     ),

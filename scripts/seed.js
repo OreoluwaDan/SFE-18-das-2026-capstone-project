@@ -1,8 +1,11 @@
 // Run with: npm run seed
 // Adds a few published events, only if the database has no events yet.
+import { randomBytes } from 'node:crypto';
 import { DATABASE_PATH } from '../src/config.js';
 import { openDatabase } from '../src/db/connection.js';
 import { createSqliteRepository } from '../src/repositories/sqlite.js';
+import { newId } from '../src/domain/ids.js';
+import { hashPassword } from '../src/lib/password.js';
 import { createEventService } from '../src/services/eventService.js';
 
 const samples = [
@@ -30,10 +33,19 @@ const events = createEventService({ repository });
 if ((await repository.listEvents()).length > 0) {
   console.log('The database already has events. Nothing added.');
 } else {
+  // The sample events need an owner. This account has a random password that
+  // nobody knows, so nobody can log in as it. Real organizers sign up on the site.
+  const organizer = {
+    id: newId(),
+    email: 'sample-organizer@seatly.invalid',
+    role: 'organizer',
+    passwordHash: await hashPassword(randomBytes(24).toString('base64')),
+  };
+  await repository.insertUser(organizer);
   for (const { event, tiers } of samples) {
-    const { id } = await events.createEvent('seed-organizer', event);
-    for (const tier of tiers) await events.addTier('seed-organizer', id, tier);
-    await events.publishEvent('seed-organizer', id);
+    const { id } = await events.createEvent(organizer, event);
+    for (const tier of tiers) await events.addTier(organizer, id, tier);
+    await events.publishEvent(organizer, id);
   }
   console.log(`Added ${samples.length} published events.`);
 }

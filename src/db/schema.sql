@@ -2,11 +2,13 @@
 -- STRICT makes SQLite refuse a value of the wrong type.
 
 CREATE TABLE IF NOT EXISTS users (
-  id    TEXT PRIMARY KEY NOT NULL,
-  -- Empty until Build 7 adds signup.
-  name  TEXT,
-  email TEXT UNIQUE,
-  role  TEXT CHECK (role IN ('organizer', 'attendee', 'staff'))
+  id           TEXT PRIMARY KEY NOT NULL,
+  name         TEXT,
+  -- Saved in lower case. NULL only for old rows made before signup existed.
+  email        TEXT UNIQUE,
+  role         TEXT CHECK (role IN ('organizer', 'attendee', 'staff')),
+  -- The scrypt hash. The password itself is never stored.
+  passwordHash TEXT
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS events (

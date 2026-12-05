@@ -13,5 +13,10 @@ export function openDatabase(path) {
   // CREATE TABLE IF NOT EXISTS keeps existing data. It does NOT change an
   // existing table if the schema file changes later.
   db.exec(schema);
+  // So the old users table (before Build 7) gets the new column too.
+  const columns = db.prepare('PRAGMA table_info(users)').all();
+  if (!columns.some((column) => column.name === 'passwordHash')) {
+    db.exec('ALTER TABLE users ADD COLUMN passwordHash TEXT');
+  }
   return db;
 }

@@ -17,9 +17,8 @@ export function createSqliteRepository(db) {
   const all = (sql, ...values) => db.prepare(sql).all(...values).map(toRecord);
   const run = (sql, ...values) => db.prepare(sql).run(...values);
 
-  // Until Build 7 there is no signup, but the tables require a user row.
-  // This saves only the id. It is not an account.
-  const ensureUser = (id) => run('INSERT OR IGNORE INTO users (id) VALUES (?)', id);
+  const USER_COLUMNS = 'id, email, role, passwordHash';
+  const findUser = (sql, value) => toRecord(get(sql, value));
 
   const findEvent = (id) => toRecord(get('SELECT * FROM events WHERE id = ?', id));
   const findTier = (id) => toRecord(get('SELECT * FROM ticket_tiers WHERE id = ?', id));
@@ -27,8 +26,21 @@ export function createSqliteRepository(db) {
     toBooking(get('SELECT * FROM bookings WHERE reference = ?', reference));
 
   return {
+    async insertUser(user) {
+      run(
+        'INSERT INTO users (id, email, role, passwordHash) VALUES (?, ?, ?, ?)',
+        user.id, user.email, user.role, user.passwordHash,
+      );
+      return findUser(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, user.id);
+    },
+    async findUserById(id) {
+      return findUser(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`, id);
+    },
+    async findUserByEmail(email) {
+      return findUser(`SELECT ${USER_COLUMNS} FROM users WHERE email = ?`, email);
+    },
+
     async insertEvent(event) {
-      ensureUser(event.organizerId);
       run(
         `INSERT INTO events (id, organizerId, title, city, venue, startsAt, status)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -72,7 +84,7 @@ export function createSqliteRepository(db) {
       );
       return findTier(tier.id);
     },
-        // Takes the seats in ONE statement, so the check and the change cannot be
+    // Takes the seats in ONE statement, so the check and the change cannot be
     // split by another request. Returns true if we got them, false if not enough
     // seats were left. This is the Build 5 overselling fix.
     async reserveSeats(tierId, quantity) {
@@ -96,7 +108,6 @@ export function createSqliteRepository(db) {
     },
 
     async insertBooking(booking) {
-      ensureUser(booking.userId);
       run(
         `INSERT INTO bookings
            (id, reference, userId, tierId, quantity, amountCents, status, chargeId)
@@ -108,6 +119,13 @@ export function createSqliteRepository(db) {
     },
     async findBookingByReference(reference) {
       return findBooking(reference);
+    },
+    // Newest first.
+    async listBookingsForUser(userId) {
+      return db
+        .prepare('SELECT * FROM bookings WHERE userId = ? ORDER BY rowid DESC')
+        .all(userId)
+        .map(toBooking);
     },
     // Only the status and the charge id can change.
     async updateBooking(booking) {

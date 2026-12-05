@@ -75,3 +75,34 @@ export function assertSeatsAvailable(tier, quantity) {
     throw new DomainError('SOLD_OUT', `Only ${seatsLeft} ticket(s) left in ${tier.name}`);
   }
 }
+
+
+// ---- Accounts
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 254;
+export const MIN_PASSWORD_LENGTH = 8;
+// A very long password only makes hashing slow, so there is an upper limit.
+const MAX_PASSWORD_LENGTH = 128;
+// "staff" is not here on purpose: anyone could pick it. Staff are added later.
+export const SIGNUP_ROLES = ['attendee', 'organizer'];
+
+// The same address in any capital letters is the same account.
+export function normalizeEmail(value) {
+  if (typeof value !== 'string') throw invalid('email is required');
+  const email = value.trim().toLowerCase();
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) {
+    throw invalid('email must be a valid address such as ada@example.com');
+  }
+  return email;
+}
+
+export function validateSignup(input) {
+  const { email, password, role = 'attendee' } = requireObject(input);
+  if (typeof password !== 'string') throw invalid('password is required');
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+    throw invalid(`password must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters`);
+  }
+  if (!SIGNUP_ROLES.includes(role)) throw invalid('role must be attendee or organizer');
+  return { email: normalizeEmail(email), password, role };
+}

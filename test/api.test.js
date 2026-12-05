@@ -7,12 +7,27 @@ import { createTicketingApp } from '../src/wiring.js';
 let server;
 let base;
 let gateway;
+// The login token of each test person: org is an organizer, ada and bayo are attendees.
+let tokens;
+
+async function signup(email, role) {
+  const response = await fetch(`${base}/api/auth/signup`, {
+    method: 'POST',
+    body: JSON.stringify({ email, password: 'correct horse battery', role }),
+  });
+  return (await response.json()).token;
+}
 
 beforeEach(async () => {
   gateway = createMockPaymentGateway();
   server = createTicketingApp({ paymentGateway: gateway });
   await new Promise((resolve) => server.listen(0, resolve));
   base = `http://localhost:${server.address().port}`;
+  tokens = {
+    org: await signup('org@example.com', 'organizer'),
+    ada: await signup('ada@example.com', 'attendee'),
+    bayo: await signup('bayo@example.com', 'attendee'),
+  };
 });
 
 afterEach(() => new Promise((resolve) => server.close(resolve)));
@@ -20,7 +35,7 @@ afterEach(() => new Promise((resolve) => server.close(resolve)));
 async function call(method, path, { user, body } = {}) {
   const response = await fetch(base + path, {
     method,
-    headers: user ? { 'x-user-id': user } : {},
+    headers: user ? { authorization: `Bearer ${tokens[user]}` } : {},
     body: body && JSON.stringify(body),
   });
   return { status: response.status, body: await response.json() };
@@ -111,7 +126,7 @@ describe('API: events (S02 to S04)', () => {
     assert.deepEqual(titles(await search()), []);
   });
 
-  test('changing data needs x-user-id', async () => {
+test('changing data needs a login', async () => {
     assertError(await call('POST', '/api/events', { body: details }), 401, 'UNAUTHENTICATED');
     assertError(await call('POST', '/api/bookings', { body: {} }), 401, 'UNAUTHENTICATED');
   });

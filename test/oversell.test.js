@@ -26,22 +26,35 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
+// A real user row, because the database needs the user to exist.
+// The name is also the id, and the same name gives the same user.
+async function person(name, role = 'attendee') {
+  if (!(await repository.findUserById(name))) {
+    await repository.insertUser({ id: name, email: `${name}@example.com`, role, passwordHash: 'not-a-hash' });
+  }
+  return { id: name, role };
+}
+
 async function tierWith(capacity) {
-  const event = await events.createEvent('org', {
+  const org = await person('org', 'organizer');
+  const event = await events.createEvent(org, {
     title: 'Last Ticket Show',
     city: 'Lagos',
     startsAt: '2026-12-19T17:00:00Z',
   });
-  const tier = await events.addTier('org', event.id, { name: 'General', priceCents: 5000, capacity });
-  await events.publishEvent('org', event.id);
+  const tier = await events.addTier(org, event.id, { name: 'General', priceCents: 5000, capacity });
+  await events.publishEvent(org, event.id);
   return tier;
 }
 
 // Fires one booking per person at once. Returns 'booked' or the error code.
-function bookAll(tierId, people, quantity = 1) {
+async function bookAll(tierId, people, quantity = 1) {
+  // Make the users first, so only the bookings race each other.
+  const attendees = [];
+  for (let index = 1; index <= people; index += 1) attendees.push(await person(`attendee-${index}`));
   return Promise.all(
-    Array.from({ length: people }, (_, index) =>
-      bookings.book(`attendee-${index + 1}`, { tierId, quantity }).then(
+    attendees.map((attendee) =>
+      bookings.book(attendee, { tierId, quantity }).then(
         () => 'booked',
         (error) => error.code,
       ),
@@ -85,15 +98,16 @@ describe('S08: the last ticket', () => {
   test('a refused booking leaves seats and bookings unchanged', async () => {
     const tier = await tierWith(1);
     await bookAll(tier.id, 1);
-    await assert.rejects(bookings.book('late', { tierId: tier.id, quantity: 1 }), { code: 'SOLD_OUT' });
+    await assert.rejects(bookings.book(await person('late'), { tierId: tier.id, quantity: 1 }), { code: 'SOLD_OUT' });
     assert.equal((await repository.findTier(tier.id)).sold, 1);
     assert.equal(storedTickets(tier.id), 1);
   });
 
   test('a cancelled seat can be booked again, and cancelling cannot oversell', async () => {
     const tier = await tierWith(1);
-    const first = await bookings.book('ada', { tierId: tier.id, quantity: 1 });
-    await bookings.cancel('ada', first.reference);
+    const ada = await person('ada');
+    const first = await bookings.book(ada, { tierId: tier.id, quantity: 1 });
+    await bookings.cancel(ada, first.reference);
     assert.equal((await repository.findTier(tier.id)).sold, 0);
 
     const results = await bookAll(tier.id, 20);
@@ -113,7 +127,7 @@ describe('S08: the last ticket', () => {
       repository: failing,
       paymentGateway: createMockPaymentGateway(),
     });
-    await assert.rejects(service.book('ada', { tierId: tier.id, quantity: 1 }), /disk full/);
+    await assert.rejects(service.book(await person('ada'), { tierId: tier.id, quantity: 1 }), /disk full/);
     assert.equal((await repository.findTier(tier.id)).sold, 0);
   });
 });
