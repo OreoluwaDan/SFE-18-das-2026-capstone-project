@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../src/db/connection.js';
 import { createMockPaymentGateway } from '../src/lib/mockPaymentGateway.js';
 import { createSqliteRepository } from '../src/repositories/sqlite.js';
@@ -22,10 +23,22 @@ function servicesFor(db) {
   };
 }
 
-async function publishedTier({ events }) {
-  const event = await events.createEvent('org', details);
-  const tier = await events.addTier('org', event.id, { name: 'General', priceCents: 5000, capacity: 3 });
-  await events.publishEvent('org', event.id);
+// A real user row, because the database needs the user to exist.
+async function makeUser(repository, role, email) {
+  const user = await repository.insertUser({ id: `${role}-${email}`, email, role, passwordHash: 'not-a-hash' });
+  return { id: user.id, role: user.role };
+}
+
+async function addUsers(app) {
+  app.org = await makeUser(app.repository, 'organizer', 'org@example.com');
+  app.ada = await makeUser(app.repository, 'attendee', 'ada@example.com');
+  return app;
+}
+
+async function publishedTier({ events, org }) {
+  const event = await events.createEvent(org, details);
+  const tier = await events.addTier(org, event.id, { name: 'General', priceCents: 5000, capacity: 3 });
+  await events.publishEvent(org, event.id);
   return { event, tier };
 }
 
@@ -33,9 +46,9 @@ describe('SQLite repository', () => {
   let db;
   let app;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     db = openDatabase(':memory:');
-    app = servicesFor(db);
+    app = await addUsers(servicesFor(db));
   });
   afterEach(() => db.close());
 
@@ -43,13 +56,13 @@ describe('SQLite repository', () => {
     const { event, tier } = await publishedTier(app);
     assert.equal((await app.events.searchPublished({ city: 'lagos' })).length, 1);
 
-    const first = await app.bookings.book('ada', { tierId: tier.id, quantity: 2 });
-    const paid = await app.bookings.pay('ada', first.reference, { paymentToken: 'tok_success' });
+    const first = await app.bookings.book(app.ada, { tierId: tier.id, quantity: 2 });
+    const paid = await app.bookings.pay(app.ada, first.reference, { paymentToken: 'tok_success' });
     assert.equal(paid.status, 'paid');
     assert.ok((await app.repository.findBookingByReference(first.reference)).chargeId);
 
-    const second = await app.bookings.book('ada', { tierId: tier.id, quantity: 1 });
-    await app.bookings.cancel('ada', second.reference);
+    const second = await app.bookings.book(app.ada, { tierId: tier.id, quantity: 1 });
+    await app.bookings.cancel(app.ada, second.reference);
     assert.equal((await app.events.getPublishedEvent(event.id)).seatsLeft, 1);
   });
 
@@ -59,7 +72,7 @@ describe('SQLite repository', () => {
     assert.equal(await app.repository.findBookingByReference('missing'), undefined);
 
     const { tier } = await publishedTier(app);
-    const booking = await app.bookings.book('ada', { tierId: tier.id, quantity: 1 });
+    const booking = await app.bookings.book(app.ada, { tierId: tier.id, quantity: 1 });
     assert.deepEqual(await app.repository.findBookingByReference(booking.reference), booking);
   });
 
@@ -73,7 +86,7 @@ describe('SQLite repository', () => {
 
   test('the database rejects unknown links and a repeated reference', async () => {
     const { tier } = await publishedTier(app);
-    const booking = await app.bookings.book('ada', { tierId: tier.id, quantity: 1 });
+    const booking = await app.bookings.book(app.ada, { tierId: tier.id, quantity: 1 });
     await assert.rejects(
       app.repository.insertBooking({ ...booking, id: 'other' }),
       /UNIQUE constraint failed/,
@@ -86,9 +99,51 @@ describe('SQLite repository', () => {
 
   test('text that looks like SQL is stored as ordinary text', async () => {
     const title = "x'); DROP TABLE events; --";
-    const event = await app.events.createEvent("o'brien", { ...details, title });
+    const obrien = await makeUser(app.repository, 'organizer', "o'brien@example.com");
+    const event = await app.events.createEvent(obrien, { ...details, title });
     assert.equal((await app.repository.findEvent(event.id)).title, title);
     assert.equal((await app.repository.listEvents()).length, 1);
+  });
+});
+
+describe('users in SQLite', () => {
+  test('a user is saved with a hash and found by id and by email', async () => {
+    const db = openDatabase(':memory:');
+    const { repository } = servicesFor(db);
+    await repository.insertUser({ id: 'u1', email: 'ada@example.com', role: 'attendee', passwordHash: 'h' });
+    assert.deepEqual(await repository.findUserById('u1'), {
+      id: 'u1', email: 'ada@example.com', role: 'attendee', passwordHash: 'h',
+    });
+    assert.equal((await repository.findUserByEmail('ada@example.com')).id, 'u1');
+    assert.equal(await repository.findUserByEmail('nobody@example.com'), undefined);
+    await assert.rejects(
+      repository.insertUser({ id: 'u2', email: 'ada@example.com', role: 'attendee', passwordHash: 'h' }),
+      /UNIQUE constraint failed/,
+    );
+    await assert.rejects(
+      repository.insertUser({ id: 'u3', email: 'x@example.com', role: 'admin', passwordHash: 'h' }),
+      /CHECK constraint failed/,
+    );
+    db.close();
+  });
+
+  test('a database from before Build 7 gets the passwordHash column', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'ticketing-old-'));
+    const path = join(folder, 'old.db');
+    try {
+      const old = new DatabaseSync(path);
+      old.exec('CREATE TABLE users (id TEXT PRIMARY KEY NOT NULL, name TEXT, email TEXT UNIQUE, role TEXT) STRICT');
+      old.exec("INSERT INTO users (id) VALUES ('old-user')");
+      old.close();
+
+      const db = openDatabase(path);
+      const columns = db.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
+      assert.ok(columns.includes('passwordHash'));
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+      db.close();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 
@@ -111,7 +166,7 @@ describe('data survives a restart', () => {
     }
 
     try {
-      const eventId = await withServer(async (_, db) => (await publishedTier(servicesFor(db))).event.id);
+      const eventId = await withServer(async (_, db) => (await publishedTier(await addUsers(servicesFor(db)))).event.id);
       const body = await withServer(async (base) =>
         (await fetch(`${base}/api/events/${eventId}`)).json());
       assert.equal(body.title, details.title);

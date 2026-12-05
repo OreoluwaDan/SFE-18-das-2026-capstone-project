@@ -7,6 +7,7 @@ export function createMemoryRepository() {
   const events = new Map(); // id -> event
   const tiers = new Map(); // id -> tier
   const bookings = new Map(); // reference -> booking
+  const users = new Map(); // id -> user
 
   const save = (map, key, record) => {
     map.set(key, copy(record));
@@ -14,6 +15,20 @@ export function createMemoryRepository() {
   };
 
   return {
+    async insertUser(user) {
+      // Like the database, refuse a second account with the same email.
+      if ([...users.values()].some((existing) => existing.email === user.email)) {
+        throw new Error('UNIQUE constraint failed: users.email');
+      }
+      return save(users, user.id, user);
+    },
+    async findUserById(id) {
+      return copy(users.get(id));
+    },
+    async findUserByEmail(email) {
+      return copy([...users.values()].find((user) => user.email === email));
+    },
+
     async insertEvent(event) {
       return save(events, event.id, event);
     },
@@ -36,7 +51,7 @@ export function createMemoryRepository() {
     async updateTier(tier) {
       return save(tiers, tier.id, tier);
     },
-        // Same job as the SQLite version. There is no "await" inside, so no other
+    // Same job as the SQLite version. There is no "await" inside, so no other
     // request can run between the check and the change.
     async reserveSeats(tierId, quantity) {
       const tier = tiers.get(tierId);
@@ -62,6 +77,10 @@ export function createMemoryRepository() {
     },
     async updateBooking(booking) {
       return save(bookings, booking.reference, booking);
+    },
+    // Newest first.
+    async listBookingsForUser(userId) {
+      return [...bookings.values()].filter((booking) => booking.userId === userId).map(copy).reverse();
     },
   };
 }

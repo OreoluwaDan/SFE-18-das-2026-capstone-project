@@ -18,26 +18,50 @@ flowchart TD
 - **Repositories** may read and write data, but may not make business decisions or call services, rules or routes.
 - **Data store** may hold data, but may not call any application layer.
 
-The API uses these layers. `src/wiring.js` connects them and passes the repository and mock payment gateway (`src/lib/`) into the services. The server uses `src/repositories/sqlite.js`, with tables in `src/db/schema.sql`. Most API tests use `src/repositories/memory.js`. The terminal demo still uses `src/domain/inventory.js` with its own store.
+The API uses these layers. `src/wiring.js` connects them and passes the repository, the mock payment gateway and the token settings into the services. The server uses `src/repositories/sqlite.js`, with tables in `src/db/schema.sql`. Most API tests use `src/repositories/memory.js`. The terminal demo still uses `src/domain/inventory.js` with its own store.
 Seats are reserved and released by the repository in one SQL statement (`reserveSeats` and `releaseSeats`), so two requests cannot take the same last seat.
 
-## Website (Build 6)
+## Login and roles (Build 7)
 
 ```mermaid
 flowchart LR
-  pages["Pages (home.js, event.js)"] --> api["api.js"]
-  api --> mock[("mockData.js")]
+  request["Request with Authorization: Bearer token"] --> guards["guards.js: requireUser, requireRole"]
+  guards --> token["token.js: verify HS256 and expiry"]
+  guards --> users[("users table")]
+  guards --> routes["Routes"]
+  routes --> services["Services: ownership checks"]
+  signup["POST /api/auth/signup and /login"] --> auth["authService.js"]
+  auth --> password["password.js: scrypt"]
+```
+
+- **Passwords** are hashed with scrypt (`src/lib/password.js`) with a random salt for each password and a constant-time comparison. Only the hash is stored in `users.passwordHash`. It is never returned or logged.
+- **Tokens** (`src/lib/token.js`) are HS256 signed tokens made with `node:crypto`. They hold the user id and an expiry (two hours). A token whose header says anything but HS256 is refused before its signature is checked. The secret comes from the `AUTH_SECRET` environment variable. Without it the server makes a random secret for each run.
+- **Who is asking:** `requireUser` in `src/http/guards.js` checks the token and loads the user from the database. The role used for every decision comes from that row, not from the token or the page.
+- **Roles:** the organizer routes call `requireRole(user, 'organizer')`. Signup allows `attendee` and `organizer` only.
+- **Ownership:** the event service refuses a change to another organizer's event (`FORBIDDEN`). The booking service refuses to show, pay or cancel another person's booking (`FORBIDDEN`), and the booking list holds only the caller's own bookings.
+- A wrong password and an unknown email give the same `INVALID_CREDENTIALS` error, and an unknown email still runs one hash, so the two cases take about the same time.
+
+## Website (Builds 6 and 7)
+
+```mermaid
+flowchart LR
+  pages["Pages (home, event, login, tickets, organizer)"] --> api["api.js"]
+  api --> server[("The API: fetch")]
+  api --> session["session.js"]
   pages --> ui["ui.js, layout.js, poster.js"]
 ```
 
-- The pages only draw the screen and react to clicks. Every piece of data comes from `public/js/api.js`, and no page calls `fetch`.
-- `api.js` has the same functions and answer shapes as the real API (`listEvents`, `getEvent`, `createBooking`, `pay`, plus `cancelBooking`). For now it reads and changes the fake data in `mockData.js`. In Build 7 only the inside of `api.js` changes.
-- `ui.js` holds `el()` (builds elements with `textContent`, never `innerHTML`), the one price formatter, the date formatters and the small rules for quantity and the hold countdown. These are tested in `test/frontend.test.js`.
+- The pages only draw the screen and react to clicks. Every piece of data comes from `public/js/api.js`, and only `api.js` calls `fetch`. A test checks this.
+- `api.js` sends the login token in the `Authorization` header and turns every failure into an `ApiError` with the API's error code (plus `NETWORK` and `INTERNAL_ERROR`, made in the browser). If the server refuses the token, the session is cleared and the page sends the visitor to the login page.
+- `session.js` keeps `{ token, user }` in `localStorage` (with a fallback when storage is blocked). `safeNext` only allows a path on this site as the place to go after login.
+- The pages show "Loading..." while they wait and a message with a "Try again" button when a request fails.
+- The header links (My tickets, Organizer) only decide what is shown. The server checks every request again.
+- `ui.js` holds `el()` (builds elements with `textContent`, never `innerHTML`), the one price formatter, the date formatters, the small rules for quantity and the hold countdown, and the form helpers for naira prices and Lagos times.
 - The server only serves the files in `public/`. The website has no build step.
 
 ## Data model
 
-The tables are in `src/db/schema.sql`. Until Build 7, `organizerId` and `userId` come from the `x-user-id` header. SQLite saves a placeholder user row with only the id. It is not an account. The in-memory repository has no user records, and events made by the terminal demo have no `organizerId`.
+The tables are in `src/db/schema.sql`. Since Build 7, `organizerId` and `userId` are ids of real accounts, and the database refuses a booking or event for a user that does not exist. A database made before Build 7 gets the `passwordHash` column when it is opened. Old placeholder user rows have no email, so nobody can log in as them. Events made by the terminal demo have no `organizerId`.
 
 ```mermaid
 erDiagram
@@ -48,9 +72,10 @@ erDiagram
 
   USERS {
     string id PK
-    string name "empty until signup"
-    string email UK "empty until signup"
-    string role "empty until signup"
+    string name "not used yet"
+    string email UK "lower case"
+    string role "attendee, organizer or staff"
+    string passwordHash "scrypt hash, never the password"
   }
   EVENTS {
     string id PK

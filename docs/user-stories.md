@@ -80,6 +80,27 @@ Criteria for the other stories will be added in the Builds that deliver them.
 1. **Given** exactly 1 seat left, **when** 50 attendees try to book it at the same moment, **then** exactly 1 booking succeeds, 49 get `SOLD_OUT`, and seats sold never exceeds capacity.
 2. **Given** the database fix is removed, **when** the overselling test runs, **then** the test fails.
 
+### S01: Sign up and log in (criteria from Build 7)
+1. **Given** a new email and a password of at least 8 characters, **when** a visitor signs up, **then** an attendee account is created, the password is stored only as a hash, and a signed token is returned.
+2. **Given** an email that is already registered, **when** someone signs up with it, **then** the request is rejected with `EMAIL_TAKEN`.
+3. **Given** correct credentials, **when** the user logs in, **then** a signed token is returned.
+4. **Given** a wrong password or an unknown email, **when** someone logs in, **then** the request is rejected with `INVALID_CREDENTIALS`, and the message is the same for both cases.
+5. **Given** a missing, edited or expired token, **when** any protected request is made, **then** it is rejected with `UNAUTHENTICATED`.
+6. (Build 7, on the screen) **Given** the login page, **when** a visitor signs up or logs in, **then** they go back to the page they came from, and a wrong password shows an error and lets them try again.
+
+### S13: See only my own bookings (criteria from Build 7)
+1. **Given** attendee A has a booking, **when** attendee B asks for it, **then** the request is rejected with `FORBIDDEN`.
+2. **Given** an attendee, **when** they ask for the list of bookings, **then** only their own bookings are returned.
+3. **Given** organizer A's event, **when** organizer B tries to edit it, **then** the request is rejected with `FORBIDDEN`.
+4. **Given** an attendee account, **when** it tries to create an event, **then** the request is rejected with `FORBIDDEN`.
+5. (Build 7, on the screen) **Given** a logged-in attendee, **when** they open My tickets, **then** they see only their own bookings.
+
+### S02 to S04 on the organizer screen (Build 7)
+1. **Given** a logged-in organizer, **when** they fill in the new event form, **then** a draft is created and appears in their list, and a missing title, city or date shows an error next to the field.
+2. **Given** a draft with no tier, **then** the Publish button is disabled and says why.
+3. **Given** an organizer, **when** they add a tier with a price in naira and a number of seats, **then** it is saved in whole cents and shown with its sold count.
+4. **Given** a draft with a tier, **when** the organizer publishes it, **then** it shows on the browse page, and unpublishing hides it again.
+
 ### S16: Automated tests
 1. (Build 2) **Given** the project, **when** someone runs `npm test`, **then** every test runs and the command fails if any test fails.
 2. (Build 9) **Given** a push to GitHub, **when** the workflow runs, **then** `npm test` runs automatically, and a failing test shows as a failed check.

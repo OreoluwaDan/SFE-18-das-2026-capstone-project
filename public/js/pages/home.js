@@ -196,6 +196,7 @@ async function refresh() {
 }
 
 async function start() {
+  content.replaceChildren(el('p', { class: 'count', role: 'status', text: 'Loading events…' }));
   try {
     const { events } = await listEvents(); // learn which cities exist
     const cities = [...new Set(events.map((event) => event.city))].sort((a, b) => a.localeCompare(b));

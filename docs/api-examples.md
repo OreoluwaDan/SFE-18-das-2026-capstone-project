@@ -4,7 +4,9 @@ One `curl` call for each route. On Windows, run these in **Git Bash**, not Power
 
 Start the server in one terminal with `npm start`, and run the calls in a second one. Data is saved in `data/ticketing.db`, so it stays after the server stops.
 
-Calls that change data need an `x-user-id` header. This is **not secure login**.
+Calls that change data, and calls about your own bookings, need a login token in an `Authorization: Bearer ...` header. Section 0 shows how to get one. The old `x-user-id` header is gone.
+
+Tokens last two hours. If you start the server without an `AUTH_SECRET` setting, it makes a random secret for each run, so every token stops working when the server restarts. To keep tokens across restarts, set `AUTH_SECRET` (at least 32 characters, never saved in the project) before `npm start`.
 
 ## Errors
 
@@ -17,17 +19,49 @@ Every error looks like this:
 | Code | Status |
 |---|---|
 | `VALIDATION`, `INVALID_JSON` | 400 |
-| `UNAUTHENTICATED` | 401 |
+| `UNAUTHENTICATED`, `INVALID_CREDENTIALS` | 401 |
 | `PAYMENT_DECLINED` | 402 |
 | `FORBIDDEN` | 403 |
 | `NOT_FOUND` | 404 |
-| `SOLD_OUT`, `INVALID_STATE`, `INVALID_TRANSITION` | 409 |
+| `SOLD_OUT`, `EMAIL_TAKEN`, `INVALID_STATE`, `INVALID_TRANSITION` | 409 |
 | `INTERNAL_ERROR` | 500 |
+
+## 0. Sign up and log in
+
+Make an organizer and an attendee. The password needs at least 8 characters. `role` is `attendee` (the default) or `organizer`. Nobody can sign up as `staff`.
+
+```bash
+curl -s -X POST http://localhost:3000/api/auth/signup -d '{"email":"org@example.com","password":"correct horse battery","role":"organizer"}'
+curl -s -X POST http://localhost:3000/api/auth/signup -d '{"email":"ada@example.com","password":"correct horse battery"}'
+```
+
+Each returns 201 with `{ "token": "...", "user": { "id", "email", "role" } }`. Copy the tokens:
+
+```bash
+ORG_TOKEN=paste-the-organizer-token
+ADA_TOKEN=paste-the-attendee-token
+```
+
+Log in again later with the same details. A wrong password and an unknown email give the same 401 `INVALID_CREDENTIALS`. A repeated email gives 409 `EMAIL_TAKEN`.
+
+```bash
+curl -s -X POST http://localhost:3000/api/auth/login -d '{"email":"ada@example.com","password":"correct horse battery"}'
+```
+
+Check who a token belongs to:
+
+```bash
+curl -s http://localhost:3000/api/auth/me -H "authorization: Bearer $ADA_TOKEN"
+```
+
+A missing, edited or expired token gives 401 `UNAUTHENTICATED`.
 
 ## 1. Create an event
 
+Only an organizer can do this. An attendee gets 403 `FORBIDDEN`.
+
 ```bash
-curl -s -X POST http://localhost:3000/api/events -H "x-user-id: org-1" -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Yaba Hub","startsAt":"2026-12-05T17:00:00Z"}'
+curl -s -X POST http://localhost:3000/api/events -H "authorization: Bearer $ORG_TOKEN" -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Yaba Hub","startsAt":"2026-12-05T17:00:00Z"}'
 ```
 
 Returns 201 and a draft. Copy its `id`:
@@ -41,7 +75,7 @@ EVENT_ID=paste-event-id
 `priceCents` is in kobo: 500000 is ₦5,000.
 
 ```bash
-curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/tiers" -H "x-user-id: org-1" -d '{"name":"General","priceCents":500000,"capacity":100}'
+curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/tiers" -H "authorization: Bearer $ORG_TOKEN" -d '{"name":"General","priceCents":500000,"capacity":100}'
 ```
 
 Returns 201. Copy the tier's `id`:
@@ -53,14 +87,16 @@ TIER_ID=paste-tier-id
 ## 3. Publish
 
 ```bash
-curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/publish" -H "x-user-id: org-1"
+curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/publish" -H "authorization: Bearer $ORG_TOKEN"
 ```
+
+An organizer can only change their own events. Another organizer gets 403 `FORBIDDEN`.
 
 ## 4. Unpublish, then publish again
 
 ```bash
-curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/unpublish" -H "x-user-id: org-1"
-curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/publish" -H "x-user-id: org-1"
+curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/unpublish" -H "authorization: Bearer $ORG_TOKEN"
+curl -s -X POST "http://localhost:3000/api/events/$EVENT_ID/publish" -H "authorization: Bearer $ORG_TOKEN"
 ```
 
 ## 5. Search published events
@@ -80,7 +116,7 @@ curl -s "http://localhost:3000/api/events/$EVENT_ID"
 ## 7. Book tickets
 
 ```bash
-curl -s -X POST http://localhost:3000/api/bookings -H "x-user-id: ada" -d "{\"tierId\":\"$TIER_ID\",\"quantity\":2}"
+curl -s -X POST http://localhost:3000/api/bookings -H "authorization: Bearer $ADA_TOKEN" -d "{\"tierId\":\"$TIER_ID\",\"quantity\":2}"
 ```
 
 Returns 201 and a `pending` booking. Copy its `reference`:
@@ -94,7 +130,7 @@ REF=paste-reference
 Returns 402 `PAYMENT_DECLINED`. The booking stays pending.
 
 ```bash
-curl -s -X POST "http://localhost:3000/api/bookings/$REF/pay" -H "x-user-id: ada" -d '{"paymentToken":"tok_declined"}'
+curl -s -X POST "http://localhost:3000/api/bookings/$REF/pay" -H "authorization: Bearer $ADA_TOKEN" -d '{"paymentToken":"tok_declined"}'
 ```
 
 ## 9. Pay: successful card
@@ -102,7 +138,7 @@ curl -s -X POST "http://localhost:3000/api/bookings/$REF/pay" -H "x-user-id: ada
 Returns 200 with `"status":"paid"` and the reference. Running it again returns 409.
 
 ```bash
-curl -s -X POST "http://localhost:3000/api/bookings/$REF/pay" -H "x-user-id: ada" -d '{"paymentToken":"tok_success"}'
+curl -s -X POST "http://localhost:3000/api/bookings/$REF/pay" -H "authorization: Bearer $ADA_TOKEN" -d '{"paymentToken":"tok_success"}'
 ```
 
 ## 10. Cancel an unpaid booking
@@ -110,7 +146,7 @@ curl -s -X POST "http://localhost:3000/api/bookings/$REF/pay" -H "x-user-id: ada
 Make another booking, then set `REF` to its new reference:
 
 ```bash
-curl -s -X POST http://localhost:3000/api/bookings -H "x-user-id: ada" -d "{\"tierId\":\"$TIER_ID\",\"quantity\":1}"
+curl -s -X POST http://localhost:3000/api/bookings -H "authorization: Bearer $ADA_TOKEN" -d "{\"tierId\":\"$TIER_ID\",\"quantity\":1}"
 ```
 
 ```bash
@@ -118,7 +154,26 @@ REF=paste-new-reference
 ```
 
 ```bash
-curl -s -X POST "http://localhost:3000/api/bookings/$REF/cancel" -H "x-user-id: ada"
+curl -s -X POST "http://localhost:3000/api/bookings/$REF/cancel" -H "authorization: Bearer $ADA_TOKEN"
+```
+
+## 11. My bookings
+
+Only your own bookings, newest first. Each has the event and tier name.
+
+```bash
+curl -s http://localhost:3000/api/bookings -H "authorization: Bearer $ADA_TOKEN"
+curl -s "http://localhost:3000/api/bookings/$REF" -H "authorization: Bearer $ADA_TOKEN"
+```
+
+Another attendee asking for your booking gets 403 `FORBIDDEN`.
+
+## 12. My events (organizer)
+
+All of the organizer's own events, drafts included, with their tiers.
+
+```bash
+curl -s http://localhost:3000/api/organizer/events -H "authorization: Bearer $ORG_TOKEN"
 ```
 
 ## Health check

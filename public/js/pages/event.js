@@ -3,6 +3,7 @@
 import { ApiError, cancelBooking, createBooking, getEvent, pay, tokenForCard } from '../api.js';
 import { mountHeader } from '../layout.js';
 import { poster } from '../poster.js';
+import { getSession, redirectToLogin } from '../session.js';
 import {
   el,
   formatClock,
@@ -15,8 +16,8 @@ import {
   validateCardForm,
 } from '../ui.js';
 
-// How long seats are held for the attendee. The real API has no hold time yet,
-// so this is a mock value. It will come from the server in a later build.
+// How long seats are held for the attendee. The server does not enforce a hold time
+// yet, so this page does: when the clock ends it cancels the booking and frees the seats.
 const HOLD_SECONDS = 10 * 60;
 
 mountHeader(document.getElementById('header'));
@@ -109,8 +110,13 @@ function showChoose({ message, moveFocus = true } = {}) {
     plus.disabled = !tier || state.quantity >= max;
     total.textContent = formatPrice(tier ? tier.priceCents * state.quantity : 0);
     submit.disabled = !tier;
-    submit.textContent = tier ? 'Continue to checkout' : 'Sold out';
-    note.textContent = tier ? 'Your seats are held for 10 minutes.' : 'There are no tickets left for this event.';
+    const loggedIn = getSession() !== null;
+    submit.textContent = tier ? (loggedIn ? 'Continue to checkout' : 'Log in to book') : 'Sold out';
+    note.textContent = !tier
+      ? 'There are no tickets left for this event.'
+      : loggedIn
+        ? 'Your seats are held for 10 minutes.'
+        : 'You need an account to book. You will come back to this page.';
   }
   const setQuantity = (value) => {
     state.quantity = value;
@@ -195,6 +201,7 @@ function showChoose({ message, moveFocus = true } = {}) {
 async function continueToCheckout(button) {
   const tier = selectedTier();
   if (!tier) return;
+  if (getSession() === null) return redirectToLogin();
   button.disabled = true;
   button.textContent = 'Holding your seats…';
   try {
@@ -202,6 +209,7 @@ async function continueToCheckout(button) {
     state.deadline = Date.now() + HOLD_SECONDS * 1000;
     showCheckout();
   } catch (error) {
+    if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') return redirectToLogin();
     // Seat numbers may have changed, so load the event again before showing the message.
     try {
       state.event = await getEvent(eventId);
@@ -306,6 +314,7 @@ function showCheckout() {
     } catch (error) {
       payButton.disabled = false;
       payButton.textContent = `Pay ${price}`;
+      if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') return redirectToLogin();
       if (error instanceof ApiError && error.code === 'PAYMENT_DECLINED') {
         // The typed values stay, so the attendee can fix the card and pay again.
         fillAlert(declined, 'Card declined', 'Check the card details or use another card, then pay again.');
@@ -414,7 +423,10 @@ function showDone() {
           line('Status', 'Paid'),
         ]),
       ]),
-      el('a', { class: 'btn', href: '/', text: 'Browse more events' }),
+        el('div', { class: 'actions' }, [
+        el('a', { class: 'btn', href: '/tickets.html', text: 'View my tickets' }),
+        el('a', { class: 'btn ghost', href: '/', text: 'Browse more events' }),
+      ]),
     ]),
   ]);
 }

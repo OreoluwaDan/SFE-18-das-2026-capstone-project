@@ -10,7 +10,6 @@ import {
   requireQuantity,
   requireText,
 } from '../domain/validation.js';
-import { requireUserId } from './requireUserId.js';
 
 // The payment provider's charge id stays inside the server.
 function toPublic({ chargeId, ...booking }) {
@@ -18,13 +17,27 @@ function toPublic({ chargeId, ...booking }) {
 }
 
 export function createBookingService({ repository, paymentGateway }) {
-  async function findOwnBooking(userId, reference) {
+  // actor is the signed-in user: { id, role }.
+  async function findOwnBooking(actor, reference) {
     const booking = await repository.findBookingByReference(reference.toUpperCase());
     if (!booking) throw new DomainError('NOT_FOUND', 'Booking not found');
-    if (booking.userId !== userId) {
+    if (booking.userId !== actor.id) {
       throw new DomainError('FORBIDDEN', 'This booking belongs to someone else');
     }
     return booking;
+  }
+
+  // A booking plus the words a "my tickets" page needs.
+  async function describe(booking) {
+    const tier = await repository.findTier(booking.tierId);
+    const event = tier ? await repository.findEvent(tier.eventId) : undefined;
+    return {
+      ...toPublic(booking),
+      tierName: tier?.name ?? null,
+      event: event
+        ? { id: event.id, title: event.title, city: event.city, venue: event.venue, startsAt: event.startsAt }
+        : null,
+    };
   }
 
   async function unusedReference() {
@@ -34,8 +47,8 @@ export function createBookingService({ repository, paymentGateway }) {
   }
 
   return {
-    async book(actorId, input) {
-      const userId = requireUserId(actorId);
+    async book(actor, input) {
+      const userId = actor.id;
       const { tierId, quantity } = requireObject(input);
       requireText(tierId, 'tierId');
       requireQuantity(quantity);
@@ -73,8 +86,8 @@ export function createBookingService({ repository, paymentGateway }) {
       }
     },
 
-    async pay(actorId, reference, input) {
-      const booking = await findOwnBooking(requireUserId(actorId), reference);
+    async pay(actor, reference, input) {
+      const booking = await findOwnBooking(actor, reference);
       // Refuses paid and cancelled bookings BEFORE any money moves.
       assertTransition(booking.status, 'paid');
       const paymentToken = requireText(requireObject(input).paymentToken, 'paymentToken');
@@ -92,8 +105,17 @@ export function createBookingService({ repository, paymentGateway }) {
       return toPublic(await repository.updateBooking(paid));
     },
 
-    async cancel(actorId, reference) {
-      const booking = await findOwnBooking(requireUserId(actorId), reference);
+    // Only this user's own bookings, newest first.
+    async listMine(actor) {
+      return Promise.all((await repository.listBookingsForUser(actor.id)).map(describe));
+    },
+
+    async getMine(actor, reference) {
+      return describe(await findOwnBooking(actor, reference));
+    },
+
+    async cancel(actor, reference) {
+      const booking = await findOwnBooking(actor, reference);
       if (booking.status === 'paid') {
         throw new DomainError('INVALID_STATE', 'Only unpaid bookings can be cancelled for now');
       }

@@ -1,4 +1,6 @@
 // The header, the same on every page, and the light/dark theme switch.
+import { logout } from './api.js';
+import { getSession } from './session.js';
 import { el, svg } from './ui.js';
 
 const STORAGE_KEY = 'seatly-theme';
@@ -72,7 +74,36 @@ function themeButton() {
   return button;
 }
 
-// Call once per page. `current` is 'events' on the browse page.
+function navLink(href, text, key, current, extraClass = '') {
+  return el(
+    'a',
+    { class: `nav-link ${extraClass}`.trim(), href, 'aria-current': current === key ? 'page' : false },
+    text,
+  );
+}
+
+// What the header shows depends on the login kept in this browser. It only decides
+// which links to show. The server checks every request again.
+function accountLinks(current) {
+  const session = getSession();
+  if (!session) return [navLink('/login.html', 'Log in', 'login', current)];
+  const links = [navLink('/tickets.html', 'My tickets', 'tickets', current)];
+  if (session.user.role === 'organizer') links.push(navLink('/organizer.html', 'Organizer', 'organizer', current));
+  links.push(
+    el('button', {
+      type: 'button',
+      class: 'nav-link nav-button',
+      text: 'Log out',
+      onclick: () => {
+        logout();
+        location.assign('/');
+      },
+    }),
+  );
+  return links;
+}
+
+// Call once per page. `current` is 'events', 'tickets', 'organizer' or 'login'.
 export function mountHeader(container, { current } = {}) {
   initTheme();
   container.replaceChildren(
@@ -80,7 +111,9 @@ export function mountHeader(container, { current } = {}) {
       el('div', { class: 'wrap bar' }, [
         el('a', { class: 'logo', href: '/' }, [el('i', { 'aria-hidden': 'true' }), 'Seatly']),
         el('nav', { class: 'bar-right', 'aria-label': 'Main' }, [
-          el('a', { class: 'nav-link', href: '/', 'aria-current': current === 'events' ? 'page' : false }, 'Events'),
+          // On a phone the logo already goes to the events, so this link is hidden there.
+          navLink('/', 'Events', 'events', current, 'nav-events'),
+          ...accountLinks(current),
           themeButton(),
         ]),
       ]),
