@@ -28,7 +28,7 @@ Every error looks like this:
 
 ## 0. Sign up and log in
 
-Make an organizer and an attendee. The password needs at least 8 characters. `role` is `attendee` (the default) or `organizer`. Nobody can sign up as `staff`.
+Make an organizer and an attendee. The password needs at least 8 characters. `role` is `attendee` (the default), `organizer` or `staff`. A staff account cannot do anything yet. The check-in routes come in Build 9.
 
 ```bash
 curl -s -X POST http://localhost:3000/api/auth/signup -d '{"email":"org@example.com","password":"correct horse battery","role":"organizer"}'
