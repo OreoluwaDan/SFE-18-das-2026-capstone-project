@@ -37,7 +37,7 @@ flowchart LR
 - **Passwords** are hashed with scrypt (`src/lib/password.js`) with a random salt for each password and a constant-time comparison. Only the hash is stored in `users.passwordHash`. It is never returned or logged.
 - **Tokens** (`src/lib/token.js`) are HS256 signed tokens made with `node:crypto`. They hold the user id and an expiry (two hours). A token whose header says anything but HS256 is refused before its signature is checked. The secret comes from the `AUTH_SECRET` environment variable. Without it the server makes a random secret for each run.
 - **Who is asking:** `requireUser` in `src/http/guards.js` checks the token and loads the user from the database. The role used for every decision comes from that row, not from the token or the page.
-- **Roles:** the organizer routes call `requireRole(user, 'organizer')`. Signup allows `attendee` and `organizer` only.
+- **Roles:** the organizer routes call `requireRole(user, 'organizer')`. Signup allows `attendee`, `organizer` and `staff`. A staff account has no routes of its own until Build 9.
 - **Ownership:** the event service refuses a change to another organizer's event (`FORBIDDEN`). The booking service refuses to show, pay or cancel another person's booking (`FORBIDDEN`), and the booking list holds only the caller's own bookings.
 - A wrong password and an unknown email give the same `INVALID_CREDENTIALS` error, and an unknown email still runs one hash, so the two cases take about the same time.
 

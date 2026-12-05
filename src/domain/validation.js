@@ -84,8 +84,10 @@ const MAX_EMAIL_LENGTH = 254;
 export const MIN_PASSWORD_LENGTH = 8;
 // A very long password only makes hashing slow, so there is an upper limit.
 const MAX_PASSWORD_LENGTH = 128;
-// "staff" is not here on purpose: anyone could pick it. Staff are added later.
-export const SIGNUP_ROLES = ['attendee', 'organizer'];
+// The lecturer's Build 7 prompt allows all three roles at signup. "admin" is not a role.
+// Staff can sign up, but they cannot do anything yet: every organizer route needs the
+// organizer role, and the check-in routes come in Build 9.
+export const SIGNUP_ROLES = ['attendee', 'organizer', 'staff'];
 
 // The same address in any capital letters is the same account.
 export function normalizeEmail(value) {
@@ -103,6 +105,6 @@ export function validateSignup(input) {
   if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
     throw invalid(`password must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters`);
   }
-  if (!SIGNUP_ROLES.includes(role)) throw invalid('role must be attendee or organizer');
+  if (!SIGNUP_ROLES.includes(role)) throw invalid('role must be attendee, organizer or staff');
   return { email: normalizeEmail(email), password, role };
 }

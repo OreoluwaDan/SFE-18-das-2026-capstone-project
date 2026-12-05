@@ -158,9 +158,9 @@ describe('API: accounts (S01) and privacy (S13)', () => {
     assert.equal(stored.passwordHash.includes('correct horse'), false);
   });
 
-  test('S01: an organizer can sign up, but nobody can sign up as staff', async () => {
+    test('S01: attendee, organizer and staff can sign up, and nothing else', async () => {
     assert.equal((await signup('org@example.com', 'organizer')).body.user.role, 'organizer');
-    assertError(await signup('staff@example.com', 'staff'), 400, 'VALIDATION');
+    assert.equal((await signup('staff@example.com', 'staff')).body.user.role, 'staff');
     assertError(await signup('boss@example.com', 'admin'), 400, 'VALIDATION');
   });
 
@@ -252,6 +252,15 @@ describe('API: accounts (S01) and privacy (S13)', () => {
     assertError(await call('POST', `/api/events/${eventId}/publish`, { token: attendee }), 403, 'FORBIDDEN');
     assertError(await call('POST', `/api/events/${eventId}/unpublish`, { token: attendee }), 403, 'FORBIDDEN');
     assertError(await call('GET', '/api/organizer/events', { token: attendee }), 403, 'FORBIDDEN');
+  });
+
+  test('a staff account cannot use organizer routes or see other people\'s bookings', async () => {
+    const staff = await tokenOf('staff@example.com', 'staff');
+    const { eventId } = await publishedTier(await tokenOf('org@example.com', 'organizer'));
+    assertError(await call('POST', '/api/events', { token: staff, body: event }), 403, 'FORBIDDEN');
+    assertError(await call('POST', `/api/events/${eventId}/publish`, { token: staff }), 403, 'FORBIDDEN');
+    assertError(await call('GET', '/api/organizer/events', { token: staff }), 403, 'FORBIDDEN');
+    assert.deepEqual((await call('GET', '/api/bookings', { token: staff })).body.bookings, []);
   });
 
   test('S13: organizer B cannot edit organizer A\'s event', async () => {

@@ -81,12 +81,12 @@
 - **What we asked:** The lecturer's Build 7 prompt: signup and login, password hashing, signed tokens with an expiry, roles, and ownership checks, so that one person cannot see or change another person's data. The old `x-user-id` header had to go.
 - **What the AI returned:** Password hashing with scrypt (`password.js`), HS256 tokens made with `node:crypto` (`token.js`), `guards.js` (`requireUser`, `requireRole`), `authService.js`, new routes (`/api/auth/signup`, `/login`, `/me`, `/api/organizer/events`, `/api/bookings`, `/api/bookings/:reference`), ownership checks in the event and booking services, a `passwordHash` column with a migration for old databases, `AUTH_SECRET` in the settings, and 27 new tests in `test/auth.test.js`. It also changed the services to take an `actor` (id and role) instead of a user id, removed `ensureUser`, so the database now needs real users, and deleted `requireUserId.js`. In the AI's copy 161 tests passed. After we pasted the code in, 161 passed on our machine too.
 - **What was wrong (or "nothing was wrong"):**
-- The lecturer's Build 7 files disagree with each other in two places. The AI chose a reading itself and told us. We have not asked the lecturer yet. (1) The prompt (point 4) says another person's booking gives `NOT_FOUND`, but story S13 and the "Done when" list say it must be rejected with `FORBIDDEN`. We built `FORBIDDEN`, because those are the criteria the tests check. A booking that does not exist gives `NOT_FOUND`. (2) The prompt (point 3) lists `staff` as a role at signup, but story S01 says signup creates an attendee account. We allowed only `attendee` and `organizer`, and `staff` gives `VALIDATION`, so nobody can make themselves a staff account.
-  - The prompt names `src/routes/auth.js`. This project keeps its routes in `src/http/routes.js`, so the auth routes are there and no `src/routes/` folder was made.
+- The lecturer's Build 7 files disagree with each other in two places. The AI chose a reading itself and told us. We have not asked the lecturer yet. (1) The prompt (point 4) says another person's booking gives `NOT_FOUND`, but story S13 and the "Done when" list say it must be rejected with `FORBIDDEN`. We built `FORBIDDEN`, because those are the criteria the tests check. A booking that does not exist gives `NOT_FOUND`. (2) The prompt (point 3) lists `staff` as a role at signup, but story S01 says signup creates an attendee account. At first we allowed only `attendee` and `organizer`. We later read the lecturer's README, user stories and Build 7 to 9 files, found that none of them says how staff accounts are made, and changed it (see Prompt 3 below).
+- The prompt names `src/routes/auth.js`. This project keeps its routes in `src/http/routes.js`, so the auth routes are there and no `src/routes/` folder was made.
 
-  - Problems the AI found in its own early drafts, before we saw them: the first `requireRole` error message was built with a clumsy chain of replaces, and the AI rewrote it; one test passed for the wrong reason because a default parameter filled in a missing password, and the AI changed the test so it really sends no password.
-  - Removing `ensureUser` made five test files need changes, because they had used made-up users.
-  - A mistake of ours: we pasted the new routes code into `src/http/router.js` instead of `src/http/routes.js`. `npm test` caught it (6 failing test files). We fixed it with `git checkout -- src/http/router.js` and pasted into `routes.js`, and then 161 tests passed.
+- Problems the AI found in its own early drafts, before we saw them: the first `requireRole` error message was built with a clumsy chain of replaces, and the AI rewrote it; one test passed for the wrong reason because a default parameter filled in a missing password, and the AI changed the test so it really sends no password.
+- Removing `ensureUser` made five test files need changes, because they had used made-up users.
+- A mistake of ours: we pasted the new routes code into `src/http/router.js` instead of `src/http/routes.js`. `npm test` caught it (6 failing test files). We fixed it with `git checkout -- src/http/router.js` and pasted into `routes.js`, and then 161 tests passed.
 - **What we changed:** The router fix above. No changes to the AI's logic.
 - **Checks the AI ran in its own copy:** 161 tests, six mutation checks, and a run of every route with curl. We ran `npm test` ourselves.
 
@@ -96,6 +96,12 @@
 - **What was wrong (or "nothing was wrong"):** In the AI's browser checks (Chromium, Playwright) of its first version: the phone header was 396px wide and scrolled sideways, the "Loading your events" text stayed on screen after loading, and the success message was coloured like an error. The AI fixed all three and checked again at 390px. Our first test run, after pasting only part of the website, failed because the old frontend test still imported the deleted `mockData.js`. That went away when we replaced the test file.
 - **What we changed:** Nothing in the AI's code.
 
+### Prompt 3: Allow staff at signup (docs/build-7.md)
+- **What we asked:** We asked whether our block on `staff` at signup matched the lecturer's intention. The AI read the lecturer's repository instruction files only (`README.md`, `docs/user-stories.md` and `docs/build-7.md` to `docs/build-9.md`), and not their code. It found that the Build 7 prompt allows `staff` at signup, that the README says staff scan tickets "for events they are assigned to", and that no build says how staff are created or assigned. The project owner decided to follow the Build 7 prompt.
+- **What the AI returned:** One change to the list of allowed signup roles, the matching error message, one changed test and one new test (a staff account cannot use organizer routes or read other people's bookings), and two docs lines. In the AI's copy 165 tests passed. With the old role list put back, 2 tests failed.
+- **What was wrong (or "nothing was wrong"):** Our first choice, blocking `staff` completely, was stricter than the lecturer's text and not something any story asked for. We have not asked the lecturer about it yet.
+- **What we changed:** The signup page still offers only "Buy tickets" and "Sell tickets". The staff option is added in Build 9, when staff have something to do.
+
 ## Known limits after Build 7
 - The token is kept in `localStorage`, so a script running on the page could read it. There is no server-side logout or token revocation, and no limit on login attempts.
 - The 10 minute hold is only enforced by the page. The server does not enforce it, so an unpaid booking keeps its seats until it is cancelled.
@@ -104,5 +110,6 @@
 - Cancelling a paid booking is still not supported (Build 8).
 - Events in an old database that belong to placeholder users cannot be edited by anyone.
 - `node:sqlite` is experimental.
+- Anyone can sign up as `staff`. A staff account can do nothing yet, and nothing assigns staff to events, although the README says staff scan tickets "for events they are assigned to". We decide this in Build 9.
 
 
