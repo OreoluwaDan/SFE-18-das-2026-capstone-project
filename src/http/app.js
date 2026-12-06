@@ -34,6 +34,11 @@ const STATUS_BY_CODE = {
   EMAIL_TAKEN: 409,
   INVALID_STATE: 409,
   INVALID_TRANSITION: 409,
+  EVENT_STARTED: 409,
+  BOOKING_EXPIRED: 409,
+  NOT_SOLD_OUT: 409,
+  ALREADY_ON_WAITLIST: 409,
+  OFFER_EXPIRED: 409,
 };
 
 // File system errors that simply mean "there is no such file".

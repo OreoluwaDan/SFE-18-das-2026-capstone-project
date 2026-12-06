@@ -8,6 +8,7 @@ export function createMemoryRepository() {
   const tiers = new Map(); // id -> tier
   const bookings = new Map(); // reference -> booking
   const users = new Map(); // id -> user
+  const waitlist = new Map(); // id -> waitlist entry, in the order people joined
 
   const save = (map, key, record) => {
     map.set(key, copy(record));
@@ -81,6 +82,56 @@ export function createMemoryRepository() {
     // Newest first.
     async listBookingsForUser(userId) {
       return [...bookings.values()].filter((booking) => booking.userId === userId).map(copy).reverse();
+    },
+    // Compare and set: change the booking ONLY if its status is still `from`.
+    // Returns the new booking, or undefined if someone changed it first. There is
+    // no "await" inside, so two calls cannot both succeed.
+    async transitionBooking(reference, from, to, changes = {}) {
+      const booking = bookings.get(reference);
+      if (!booking || booking.status !== from) return undefined;
+      Object.assign(booking, changes, { status: to });
+      return copy(booking);
+    },
+    // Unpaid bookings made at or before the cutoff (a UTC date string).
+    async listPendingBookingsCreatedAtOrBefore(cutoff) {
+      return [...bookings.values()]
+        .filter((booking) => booking.status === 'pending' && booking.createdAt && booking.createdAt <= cutoff)
+        .map(copy);
+    },
+
+    async insertWaitlistEntry(entry) {
+      return save(waitlist, entry.id, entry);
+    },
+    async findWaitlistEntry(id) {
+      return copy(waitlist.get(id));
+    },
+    // A person's entries that are still in play: waiting or offered.
+    async findActiveWaitlistEntry(userId, tierId) {
+      return copy(
+        [...waitlist.values()].find(
+          (entry) => entry.userId === userId && entry.tierId === tierId && ['waiting', 'offered'].includes(entry.status),
+        ),
+      );
+    },
+    // Everyone still waiting for this tier, first in line first.
+    async listWaitingForTier(tierId) {
+      return [...waitlist.values()].filter((entry) => entry.tierId === tierId && entry.status === 'waiting').map(copy);
+    },
+    async listWaitlistForUser(userId) {
+      return [...waitlist.values()].filter((entry) => entry.userId === userId).map(copy);
+    },
+    // Compare and set, like transitionBooking.
+    async transitionWaitlistEntry(id, from, to, changes = {}) {
+      const entry = waitlist.get(id);
+      if (!entry || entry.status !== from) return undefined;
+      Object.assign(entry, changes, { status: to });
+      return copy(entry);
+    },
+    // Offers whose deadline has passed (a UTC date string).
+    async listOffersExpiredBefore(cutoff) {
+      return [...waitlist.values()]
+        .filter((entry) => entry.status === 'offered' && entry.offerExpiresAt <= cutoff)
+        .map(copy);
     },
   };
 }

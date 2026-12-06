@@ -239,13 +239,6 @@ describe('API: pay (S07) and cancel', () => {
     assert.equal(gateway.chargeCount, 0);
   });
 
-  test('a paid booking cannot be cancelled yet', async () => {
-    const { event, reference } = await pendingBooking();
-    await pay(reference);
-    assertError(await cancel(reference), 409, 'INVALID_STATE');
-    assert.equal(await seatsLeft(event.id), 1);
-  });
-
   test('only the owner can pay or cancel', async () => {
     const { reference } = await pendingBooking();
     assertError(await pay(reference, 'tok_success', 'bayo'), 403, 'FORBIDDEN');

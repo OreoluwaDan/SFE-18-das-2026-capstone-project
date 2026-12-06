@@ -57,11 +57,36 @@ flowchart LR
 - The pages show "Loading..." while they wait and a message with a "Try again" button when a request fails.
 - The header links (My tickets, Organizer) only decide what is shown. The server checks every request again.
 - `ui.js` holds `el()` (builds elements with `textContent`, never `innerHTML`), the one price formatter, the date formatters, the small rules for quantity and the hold countdown, and the form helpers for naira prices and Lagos times.
+- Build 8 added: a refund amount shown before a paid booking is cancelled, "Join waitlist" on sold-out tiers, and on My tickets the seat offers (with a countdown and an Accept button), the waitlist, and a "Pay now" link for held seats. Accepting an offer opens checkout straight away (`event.html?id=...&pay=REFERENCE`).
 - The server only serves the files in `public/`. The website has no build step.
+
+## Time, refunds, expiry and the waitlist (Build 8)
+
+```mermaid
+flowchart TD
+  clock["clock (system or manual)"] --> bookings["bookingService"]
+  clock --> waitlist["waitlistService"]
+  bookings --> refund["refundPolicy (domain rule)"]
+  bookings --> gateway["payment gateway (charge, refund)"]
+  bookings --> seats["seatService"]
+  waitlist --> seats
+  seats --> repo[("repository")]
+  seats -->|"a freed seat"| waitlist
+  job["maintenance job (every 30 s)"] --> bookings
+  job --> waitlist
+```
+
+- **The clock.** Services never call `Date.now()` themselves. They get a `now` function (`src/lib/clock.js`). Tests use `createManualClock` and move time by hand, so no test waits for real time or depends on today's date.
+- **Refund policy.** `calculateRefund` (`src/domain/refundPolicy.js`) is a pure rule: 7 days or more before the start is 100%, 2 days or more is 50%, less is 0%, and an exact boundary gets the better tier. A started event throws `EVENT_STARTED`. Cents are rounded down.
+- **Cancelling a paid booking** (`bookingService`): work out the refund, ask the gateway to refund it (the gateway refunds each booking reference once), then move the booking from `paid` to `refunded` (or `cancelled` if nothing came back) with a compare-and-set that only works if the booking is still `paid`. Only the request that wins that change releases the seats, so two cancels at the same moment refund once and release once.
+- **Seats.** `seatService.free` releases seats and then offers them to the waitlist. Every way a seat comes back (cancel, refund, expiry, an offer that ran out) goes through it.
+- **Expiry.** An unpaid booking holds its seats for 10 minutes (`src/domain/timing.js`). The maintenance job (`src/jobs/maintenance.js`, run every 30 seconds by `src/server.js`) cancels old unpaid bookings and expires old offers. The server also checks the time when someone pays or accepts, so a late payment or acceptance is refused even if the job has not run yet. Bookings made before Build 8 have no `createdAt` and never expire.
+- **Waitlist.** One seat per entry. When a seat is freed, the first `waiting` entry is moved to `offered` and the seat is held for it (it still counts as sold, so nobody else can book it). The offer lasts 15 minutes. Accepting makes a normal unpaid booking for 1 seat. If the offer runs out, the seat is freed again and goes to the next entry.
+- **The numbers 10 and 15 minutes** are our choices, because the lecturer's text gives none. They are kept in `src/domain/timing.js`.
 
 ## Data model
 
-The tables are in `src/db/schema.sql`. Since Build 7, `organizerId` and `userId` are ids of real accounts, and the database refuses a booking or event for a user that does not exist. A database made before Build 7 gets the `passwordHash` column when it is opened. Old placeholder user rows have no email, so nobody can log in as them. Events made by the terminal demo have no `organizerId`.
+The tables are in `src/db/schema.sql`. Build 8 added `createdAt`, `refundCents` and `expiredAt` to bookings and a `waitlist_entries` table; an older database gets the new columns when it is opened (an old bookings table does not get the check on `refundCents`). Since Build 7. Since Build 7, `organizerId` and `userId` are ids of real accounts, and the database refuses a booking or event for a user that does not exist. A database made before Build 7 gets the `passwordHash` column when it is opened. Old placeholder user rows have no email, so nobody can log in as them. Events made by the terminal demo have no `organizerId`.
 
 ```mermaid
 erDiagram
@@ -69,6 +94,8 @@ erDiagram
   USERS ||--o{ BOOKINGS : makes
   EVENTS ||--o{ TICKET_TIERS : offers
   TICKET_TIERS ||--o{ BOOKINGS : has
+  TICKET_TIERS ||--o{ WAITLIST_ENTRIES : queues
+  USERS ||--o{ WAITLIST_ENTRIES : joins
 
   USERS {
     string id PK
@@ -103,6 +130,19 @@ erDiagram
     int amountCents
     string status
     string chargeId "set after payment"
+    string createdAt "when it was made (Build 8)"
+    int refundCents "set when refunded (Build 8)"
+    string expiredAt "set when the hold ran out (Build 8)"
+  }
+  WAITLIST_ENTRIES {
+    string id PK
+    string tierId FK
+    string userId FK
+    string status "waiting, offered, accepted or expired"
+    string joinedAt
+    string offeredAt
+    string offerExpiresAt
+    string bookingReference "set when accepted"
   }
 ```
 
@@ -128,5 +168,7 @@ stateDiagram-v2
 | `cancelled` | none (final) |
 | `refunded` | none (final) |
 | `checked_in` | none (final) |
+
+Build 8: a paid booking that is cancelled ends as `refunded` when money goes back, and as `cancelled` when the policy gives 0%. An unpaid booking that runs out of time ends as `cancelled` and records `expiredAt`.
 
 Every other move, including staying in the same state, throws `INVALID_TRANSITION`. The rules are in `src/domain/bookingStateMachine.js`. The API booking service uses it. The older functions in `inventory.js` do not.  

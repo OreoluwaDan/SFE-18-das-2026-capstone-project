@@ -40,5 +40,27 @@ CREATE TABLE IF NOT EXISTS bookings (
   amountCents INTEGER NOT NULL CHECK (amountCents >= 0),
   status      TEXT NOT NULL
     CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')),
-  chargeId    TEXT
+  chargeId    TEXT,
+  -- When the booking was made, as a UTC date string. The expiry job needs it.
+  -- NULL only for old rows made before Build 8, which never expire.
+  createdAt   TEXT,
+  -- Money given back when a paid booking was cancelled. NULL if none.
+  refundCents INTEGER CHECK (refundCents IS NULL OR refundCents >= 0),
+  -- Set when the expiry job cancelled an unpaid booking.
+  expiredAt   TEXT
+) STRICT;
+
+-- One row each time someone joins the line for a sold-out tier, one seat per row.
+-- Order in the line is the order of rowid. A seat offered to someone is already
+-- counted in ticket_tiers.sold, so nobody else can book it while the offer lasts.
+CREATE TABLE IF NOT EXISTS waitlist_entries (
+  id               TEXT PRIMARY KEY NOT NULL,
+  tierId           TEXT NOT NULL REFERENCES ticket_tiers (id),
+  userId           TEXT NOT NULL REFERENCES users (id),
+  status           TEXT NOT NULL
+    CHECK (status IN ('waiting', 'offered', 'accepted', 'expired')),
+  joinedAt         TEXT NOT NULL,
+  offeredAt        TEXT,
+  offerExpiresAt   TEXT,
+  bookingReference TEXT
 ) STRICT;

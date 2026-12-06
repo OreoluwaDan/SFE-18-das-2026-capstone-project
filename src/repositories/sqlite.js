@@ -5,11 +5,27 @@
 // Rows are copied into normal objects. A missing row stays undefined.
 const toRecord = (row) => (row === undefined ? undefined : { ...row });
 
-// chargeId only exists after payment, as in memory.js.
+// These columns are NULL until they have a value. memory.js leaves such fields
+// out, so the same is done here and both repositories return the same shapes.
+const OPTIONAL_BOOKING_COLUMNS = ['chargeId', 'createdAt', 'refundCents', 'expiredAt'];
 function toBooking(row) {
   if (row === undefined) return undefined;
-  const { chargeId, ...booking } = row;
-  return chargeId === null ? booking : { ...booking, chargeId };
+  const booking = { ...row };
+  for (const column of OPTIONAL_BOOKING_COLUMNS) {
+    if (booking[column] === null) delete booking[column];
+  }
+  return booking;
+}
+
+// The same for the optional waitlist columns.
+const OPTIONAL_WAITLIST_COLUMNS = ['offeredAt', 'offerExpiresAt', 'bookingReference'];
+function toEntry(row) {
+  if (row === undefined) return undefined;
+  const entry = { ...row };
+  for (const column of OPTIONAL_WAITLIST_COLUMNS) {
+    if (entry[column] === null) delete entry[column];
+  }
+  return entry;
 }
 
 export function createSqliteRepository(db) {
@@ -24,6 +40,7 @@ export function createSqliteRepository(db) {
   const findTier = (id) => toRecord(get('SELECT * FROM ticket_tiers WHERE id = ?', id));
   const findBooking = (reference) =>
     toBooking(get('SELECT * FROM bookings WHERE reference = ?', reference));
+  const findEntry = (id) => toEntry(get('SELECT * FROM waitlist_entries WHERE id = ?', id));
 
   return {
     async insertUser(user) {
@@ -110,10 +127,10 @@ export function createSqliteRepository(db) {
     async insertBooking(booking) {
       run(
         `INSERT INTO bookings
-           (id, reference, userId, tierId, quantity, amountCents, status, chargeId)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, reference, userId, tierId, quantity, amountCents, status, chargeId, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         booking.id, booking.reference, booking.userId, booking.tierId, booking.quantity,
-        booking.amountCents, booking.status, booking.chargeId ?? null,
+        booking.amountCents, booking.status, booking.chargeId ?? null, booking.createdAt ?? null,
       );
       return findBooking(booking.reference);
     },
@@ -134,6 +151,75 @@ export function createSqliteRepository(db) {
         booking.status, booking.chargeId ?? null, booking.reference,
       );
       return findBooking(booking.reference);
+    },
+    // Compare and set in ONE statement: the row changes only if its status is still
+    // `from`. Of two requests that arrive together, exactly one gets a change.
+    // Returns the new booking, or undefined if someone changed it first.
+    async transitionBooking(reference, from, to, changes = {}) {
+      const result = run(
+        `UPDATE bookings
+         SET status = ?, chargeId = COALESCE(?, chargeId),
+             refundCents = COALESCE(?, refundCents), expiredAt = COALESCE(?, expiredAt)
+         WHERE reference = ? AND status = ?`,
+        to, changes.chargeId ?? null, changes.refundCents ?? null, changes.expiredAt ?? null,
+        reference, from,
+      );
+      return result.changes === 1 ? findBooking(reference) : undefined;
+    },
+    // Unpaid bookings made at or before the cutoff (a UTC date string).
+    async listPendingBookingsCreatedAtOrBefore(cutoff) {
+      return all(
+        "SELECT * FROM bookings WHERE status = 'pending' AND createdAt IS NOT NULL AND createdAt <= ? ORDER BY rowid",
+        cutoff,
+      ).map(toBooking);
+    },
+
+    async insertWaitlistEntry(entry) {
+      run(
+        `INSERT INTO waitlist_entries (id, tierId, userId, status, joinedAt)
+         VALUES (?, ?, ?, ?, ?)`,
+        entry.id, entry.tierId, entry.userId, entry.status, entry.joinedAt,
+      );
+      return findEntry(entry.id);
+    },
+    async findWaitlistEntry(id) {
+      return findEntry(id);
+    },
+    async findActiveWaitlistEntry(userId, tierId) {
+      return toEntry(
+        get(
+          "SELECT * FROM waitlist_entries WHERE userId = ? AND tierId = ? AND status IN ('waiting', 'offered')",
+          userId, tierId,
+        ),
+      );
+    },
+    // First in line first: the order people joined.
+    async listWaitingForTier(tierId) {
+      return all("SELECT * FROM waitlist_entries WHERE tierId = ? AND status = 'waiting' ORDER BY rowid", tierId)
+        .map(toEntry);
+    },
+    async listWaitlistForUser(userId) {
+      return all('SELECT * FROM waitlist_entries WHERE userId = ? ORDER BY rowid', userId).map(toEntry);
+    },
+    // Compare and set in ONE statement, like transitionBooking.
+    async transitionWaitlistEntry(id, from, to, changes = {}) {
+      const result = run(
+        `UPDATE waitlist_entries
+         SET status = ?, offeredAt = COALESCE(?, offeredAt),
+             offerExpiresAt = COALESCE(?, offerExpiresAt),
+             bookingReference = COALESCE(?, bookingReference)
+         WHERE id = ? AND status = ?`,
+        to, changes.offeredAt ?? null, changes.offerExpiresAt ?? null, changes.bookingReference ?? null,
+        id, from,
+      );
+      return result.changes === 1 ? findEntry(id) : undefined;
+    },
+    // Offers whose deadline has passed (a UTC date string).
+    async listOffersExpiredBefore(cutoff) {
+      return all(
+        "SELECT * FROM waitlist_entries WHERE status = 'offered' AND offerExpiresAt <= ? ORDER BY rowid",
+        cutoff,
+      ).map(toEntry);
     },
   };
 }

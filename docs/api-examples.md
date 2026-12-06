@@ -24,6 +24,7 @@ Every error looks like this:
 | `FORBIDDEN` | 403 |
 | `NOT_FOUND` | 404 |
 | `SOLD_OUT`, `EMAIL_TAKEN`, `INVALID_STATE`, `INVALID_TRANSITION` | 409 |
+| `EVENT_STARTED`, `BOOKING_EXPIRED`, `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST`, `OFFER_EXPIRED` (Build 8) | 409 |
 | `INTERNAL_ERROR` | 500 |
 
 ## 0. Sign up and log in
@@ -168,7 +169,56 @@ curl -s "http://localhost:3000/api/bookings/$REF" -H "authorization: Bearer $ADA
 
 Another attendee asking for your booking gets 403 `FORBIDDEN`.
 
-## 12. My events (organizer)
+## 12. Cancel a paid booking and get a refund (Build 8)
+
+The refund depends on how far away the event is when you cancel: 7 days or more gives 100%, 2 days or more gives 50%, less than 2 days gives nothing. Once the event has started it cannot be cancelled (409 `EVENT_STARTED`). The examples above use a date in the past, so make a new event with a `startsAt` more than 7 days from now and pay for a booking on it first.
+
+Ask what you would get back. This changes nothing:
+
+```bash
+curl -s "http://localhost:3000/api/bookings/$REF/refund-preview" -H "authorization: Bearer $ADA_TOKEN"
+```
+
+```json
+{ "reference": "K7M2QXWA", "amountCents": 1000000, "percent": 100, "refundCents": 1000000, "paid": true }
+```
+
+Then cancel. The seats go back, and the first person on the waitlist (if any) is offered them:
+
+```bash
+curl -s -X POST "http://localhost:3000/api/bookings/$REF/cancel" -H "authorization: Bearer $ADA_TOKEN"
+```
+
+The booking comes back with `status` `refunded` and `refundCents`. If nothing is refunded (less than 2 days away) the status is `cancelled`. Cancelling again gives 409 `INVALID_TRANSITION` and the refund is not paid twice. Another attendee gets 403 `FORBIDDEN`.
+
+## 13. Unpaid bookings expire (Build 8)
+
+An unpaid booking keeps its seats for 10 minutes. After that the server cancels it and gives the seats back (a job runs every 30 seconds). Paying a booking that is past its time gives 409 `BOOKING_EXPIRED`, even if the job has not run yet. Nothing is charged.
+
+## 14. Waitlist (Build 8)
+
+When a tier is sold out, an attendee can join the line. Make a tier with 1 seat, book it with one account, then use another account (`BAYO_TOKEN`):
+
+```bash
+curl -s -X POST http://localhost:3000/api/waitlist -H "authorization: Bearer $BAYO_TOKEN" -d "{\"tierId\":\"$TIER_ID\"}"
+```
+
+Returns 201 with `status` `waiting` and your `position` in line (1 is next). A tier that still has seats gives 409 `NOT_SOLD_OUT`, and joining twice gives 409 `ALREADY_ON_WAITLIST`.
+
+```bash
+curl -s http://localhost:3000/api/waitlist -H "authorization: Bearer $BAYO_TOKEN"
+```
+
+When the first account cancels, the seat is held for the first person in line. Their entry becomes `offered` and has an `offerExpiresAt` 15 minutes later. Accept it:
+
+```bash
+ENTRY_ID=paste-entry-id
+curl -s -X POST "http://localhost:3000/api/waitlist/$ENTRY_ID/accept" -H "authorization: Bearer $BAYO_TOKEN"
+```
+
+Returns 201 and an unpaid booking for 1 seat. Pay it as in section 9 within 10 minutes. If the 15 minutes pass first, the seat goes to the next person and accepting gives 409 `OFFER_EXPIRED`. Someone else's entry gives 403 `FORBIDDEN`, and an entry that is not offered gives 409 `INVALID_STATE`.
+
+## 15. My events (organizer)
 
 All of the organizer's own events, drafts included, with their tiers.
 

@@ -107,6 +107,9 @@ export function stockInfo(seatsLeft) {
 }
 
 // ---- Hold countdown
+// How long the server holds seats for an unpaid booking. It is the same 10 minutes as
+// BOOKING_HOLD_MS in src/domain/timing.js. The server enforces it; the pages only show it.
+export const HOLD_SECONDS = 10 * 60;
 
 export function secondsLeft(deadlineMs, nowMs) {
   return Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
@@ -117,6 +120,18 @@ export function formatClock(totalSeconds) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+// ---- Refunds
+
+// The sentence shown before someone cancels. `preview` is what the refund-preview call returns.
+export function describeRefund({ amountCents, percent, refundCents, paid }) {
+  if (!paid) return 'This booking is not paid, so nothing will be charged or refunded.';
+  if (refundCents <= 0) {
+    return `No money comes back: the event is less than 2 days away. Your ${formatPrice(amountCents)} is not refunded.`;
+  }
+  if (percent === 100) return `You get back ${formatPrice(refundCents)}, all of what you paid.`;
+  return `You get back ${formatPrice(refundCents)}, ${percent}% of the ${formatPrice(amountCents)} you paid.`;
 }
 
 // ---- Checkout form

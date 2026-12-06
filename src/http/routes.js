@@ -6,7 +6,7 @@ import { requireRole } from './guards.js';
 const toNumber = (value) => (/^\d+$/.test(value ?? '') ? Number(value) : value);
 const toBoolean = (value) => ({ true: true, false: false })[value] ?? value;
 
-export function registerRoutes(router, { eventService, bookingService, authService, guards }) {
+export function registerRoutes(router, { eventService, bookingService, waitlistService, authService, guards }) {
   const ok = (body) => ({ status: 200, body });
   const created = (body) => ({ status: 201, body });
 
@@ -66,6 +66,20 @@ export function registerRoutes(router, { eventService, bookingService, authServi
 
   router.add('POST', '/api/bookings/:reference/cancel', async ({ headers, params }) =>
     ok(await bookingService.cancel(await asUser(headers), params.reference)));
+
+  // What cancelling would give back. Nothing changes.
+  router.add('GET', '/api/bookings/:reference/refund-preview', async ({ headers, params }) =>
+    ok(await bookingService.refundPreview(await asUser(headers), params.reference)));
+
+  router.add('POST', '/api/waitlist', async ({ headers, body }) =>
+    created(await waitlistService.join(await asUser(headers), body)));
+
+  router.add('GET', '/api/waitlist', async ({ headers }) =>
+    ok({ entries: await waitlistService.listMine(await asUser(headers)) }));
+
+  // Accepting an offer makes an unpaid booking, so the answer is that booking.
+  router.add('POST', '/api/waitlist/:id/accept', async ({ headers, params }) =>
+    created(await waitlistService.accept(await asUser(headers), params.id)));
 
   return router;
 }

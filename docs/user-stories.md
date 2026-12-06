@@ -101,6 +101,34 @@ Criteria for the other stories will be added in the Builds that deliver them.
 3. **Given** an organizer, **when** they add a tier with a price in naira and a number of seats, **then** it is saved in whole cents and shown with its sold count.
 4. **Given** a draft with a tier, **when** the organizer publishes it, **then** it shows on the browse page, and unpublishing hides it again.
 
+### S09: Cancel a booking and get a refund (criteria from Build 8)
+The Build 8 text gives the policy; the Given/When/Then wording below is ours.
+1. **Given** a paid booking for an event 7 or more days away (exactly 7 days counts), **when** the attendee cancels, **then** 100% of the price is refunded, the booking becomes `refunded`, and its seats are released once.
+2. **Given** an event 2 days or more but less than 7 days away (exactly 2 days counts), **when** the attendee cancels, **then** 50% is refunded.
+3. **Given** an event less than 2 days away, **when** the attendee cancels, **then** nothing is refunded, the booking becomes `cancelled`, and the seats are still released.
+4. **Given** an event that has started, **when** the attendee tries to cancel, **then** the request is rejected with `EVENT_STARTED` and nothing changes.
+5. **Given** a booking already cancelled, **when** the attendee cancels again, or two cancels arrive at the same moment, **then** the money is refunded once and the seats are released once.
+6. **Given** another attendee's booking, **when** someone cancels it, **then** the request is rejected with `FORBIDDEN`.
+7. (On the screen) **Given** a paid booking, **when** the attendee presses Cancel, **then** the amount they would get back is shown first, and nothing changes until they confirm.
+
+### S10: Unpaid bookings expire (criteria from Build 8)
+1. **Given** an unpaid booking that is 10 minutes old (the length of the hold is our choice), **when** the maintenance job runs, **then** it is cancelled and its seats are released once. One millisecond earlier, it is left alone.
+2. **Given** an expired booking, **when** the attendee pays, **then** the request is rejected with `BOOKING_EXPIRED`, whether or not the job has run, and nothing is charged.
+3. **Given** a paid booking, **when** the job runs, **then** it is never expired.
+
+### S11: Join the waitlist (criteria from Build 8)
+1. **Given** a sold-out tier, **when** an attendee joins, **then** they are added at the end of the line with their position.
+2. **Given** a tier with seats left, **when** an attendee joins, **then** the request is rejected with `NOT_SOLD_OUT`.
+3. **Given** an attendee already in the line, **when** they join again, **then** the request is rejected with `ALREADY_ON_WAITLIST`.
+
+### S12: Offers from the waitlist (criteria from Build 8)
+1. **Given** people waiting, **when** a seat is freed (by a cancel, a refund or an expiry), **then** it is offered to the first person only, and it is held so nobody else can book it.
+2. **Given** an offer, **when** the person accepts within 15 minutes (our choice), **then** an unpaid booking for 1 seat is made for them with the normal hold.
+3. **Given** an offer that is not accepted in time, **when** the deadline passes, **then** the offer expires and the seat goes to the next person. Accepting late gives `OFFER_EXPIRED`.
+4. **Given** nobody else is waiting, **when** an offer expires, **then** the seat becomes free for everyone.
+5. **Given** two accepts at the same moment, **then** exactly one booking is made.
+6. (On the screen) **Given** a sold-out tier, **then** the event page shows "Join waitlist"; **given** an offer, **then** My tickets shows a countdown and an "Accept the seat" button.
+
 ### S16: Automated tests
 1. (Build 2) **Given** the project, **when** someone runs `npm test`, **then** every test runs and the command fails if any test fails.
 2. (Build 9) **Given** a push to GitHub, **when** the workflow runs, **then** `npm test` runs automatically, and a failing test shows as a failed check.
