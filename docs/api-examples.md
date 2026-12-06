@@ -6,7 +6,7 @@ Start the server in one terminal with `npm start`, and run the calls in a second
 
 Calls that change data, and calls about your own bookings, need a login token in an `Authorization: Bearer ...` header. Section 0 shows how to get one. The old `x-user-id` header is gone.
 
-Tokens last two hours. If you start the server without an `AUTH_SECRET` setting, it makes a random secret for each run, so every token stops working when the server restarts. To keep tokens across restarts, set `AUTH_SECRET` (at least 32 characters, never saved in the project) before `npm start`.
+Tokens last two hours. Build 9 adds a second secret, TICKET_SECRET, for ticket codes (see section 16) .If you start the server without an `AUTH_SECRET` setting, it makes a random secret for each run, so every token stops working when the server restarts. To keep tokens across restarts, set `AUTH_SECRET` (at least 32 characters, never saved in the project) before `npm start`.
 
 ## Errors
 
@@ -25,6 +25,9 @@ Every error looks like this:
 | `NOT_FOUND` | 404 |
 | `SOLD_OUT`, `EMAIL_TAKEN`, `INVALID_STATE`, `INVALID_TRANSITION` | 409 |
 | `EVENT_STARTED`, `BOOKING_EXPIRED`, `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST`, `OFFER_EXPIRED` (Build 8) | 409 |
+| `WRONG_EVENT`, `ALREADY_CHECKED_IN`, `TICKET_CANCELLED`, `TICKET_NOT_PAID` (Build 9) | 409 |
+| `INVALID_TICKET` (Build 9) | 400 |
+| `RATE_LIMITED` (Build 9) | 429 |
 | `INTERNAL_ERROR` | 500 |
 
 ## 0. Sign up and log in
@@ -225,6 +228,47 @@ All of the organizer's own events, drafts included, with their tiers.
 ```bash
 curl -s http://localhost:3000/api/organizer/events -H "authorization: Bearer $ORG_TOKEN"
 ```
+## 16. Ticket code and check-in (Build 9)
+
+Only the person who owns a paid booking can ask for its ticket code:
+
+```bash
+curl -s "http://localhost:3000/api/bookings/$REF/ticket" -H "authorization: Bearer $ADA_TOKEN"
+```
+
+```json
+{ "reference": "K7M2QXWA", "status": "paid", "code": "eyJyIjoiSzdNMlFYV0EiLCJ0IjoxNzY1MDI0MDAwfQ.q3v...signature" }
+```
+
+The code holds only the booking reference and the time it was made, and a signature. It has no name, email or price. The website turns it into a QR picture. An unpaid, cancelled or refunded booking gives 409 `INVALID_STATE`, and another attendee's booking gives 403 `FORBIDDEN`.
+
+Staff scan the code. Log in as a `staff` account (`STAFF_TOKEN`) and send the code with the event the staff member is working at:
+
+```bash
+curl -s -X POST http://localhost:3000/api/checkin -H "authorization: Bearer $STAFF_TOKEN" -d "{\"code\":\"$CODE\",\"eventId\":\"$EVENT_ID\"}"
+```
+
+```json
+{ "reference": "K7M2QXWA", "quantity": 2, "tierName": "General", "eventTitle": "Lagos Tech Meetup", "checkedInAt": "2026-12-16T16:50:00.000Z" }
+```
+
+One scan admits the whole booking (all of its seats). Refusals:
+
+| Case | Status and code |
+|---|---|
+| Edited, made-up or wrong-secret code | 400 `INVALID_TICKET` |
+| Real ticket for another event (the message names it) | 409 `WRONG_EVENT` |
+| Second scan of the same code (`details.checkedInAt` has the first time) | 409 `ALREADY_CHECKED_IN` |
+| Booking was cancelled or refunded | 409 `TICKET_CANCELLED` |
+| Booking is not paid | 409 `TICKET_NOT_PAID` |
+| Not logged in | 401 `UNAUTHENTICATED` |
+| Attendee or organizer account | 403 `FORBIDDEN` |
+
+Two scans of the same code at the same moment admit exactly one; the other gets `ALREADY_CHECKED_IN`.
+
+## 17. Rate limits (Build 9)
+
+Login is limited to 10 tries per IP address in 15 minutes, and check-in to 120 per IP address per minute (these numbers are our choice). Over the limit, the server answers 429 `RATE_LIMITED` with a `Retry-After` header (seconds) and `details.retryAfterSeconds`. A check-in from a non-staff account is refused with 403 before it counts against the limit.
 
 ## Health check
 

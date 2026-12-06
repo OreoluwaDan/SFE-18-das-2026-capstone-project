@@ -18,8 +18,9 @@ import {
   requireText,
 } from '../domain/validation.js';
 
-// The payment provider's charge id stays inside the server.
-function toPublic({ chargeId, ...booking }) {
+// The payment provider's charge id, and which staff account scanned the ticket, stay
+// inside the server.
+function toPublic({ chargeId, checkedInBy, ...booking }) {
   return booking;
 }
 

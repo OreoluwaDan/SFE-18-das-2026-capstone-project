@@ -9,11 +9,13 @@
 import { clearSession, getSession, saveSession } from './session.js';
 
 export class ApiError extends Error {
-  constructor(code, message, status = 0) {
+  // `details` is extra facts from the server, such as when a ticket was first used.
+  constructor(code, message, status = 0, details = undefined) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -51,7 +53,7 @@ async function request(method, path, { body, auth = false } = {}) {
     const code = data?.error?.code ?? 'INTERNAL_ERROR';
     // The server refused our token, so keep none. The page then asks for a login.
     if (auth && code === 'UNAUTHENTICATED') clearSession();
-    throw new ApiError(code, data?.error?.message ?? 'Something went wrong. Try again.', response.status);
+    throw new ApiError(code, data?.error?.message ?? 'Something went wrong. Try again.', response.status, data?.error?.details);
   }
   return data;
 }
@@ -111,6 +113,11 @@ export function listMyBookings() {
   return request('GET', '/api/bookings', { auth: true });
 }
 
+// The code for the QR picture of a paid booking. -> { reference, status, code }
+export function getTicket(reference) {
+  return request('GET', `/api/bookings/${enc(reference)}/ticket`, { auth: true });
+}
+
 // What cancelling would refund right now. Changes nothing.
 // -> { reference, amountCents, percent, refundCents, paid }
 export function getRefundPreview(reference) {
@@ -132,6 +139,13 @@ export function listMyWaitlist() {
 // Accepting an offer makes an unpaid booking for one seat. -> that booking
 export function acceptOffer(entryId) {
   return request('POST', `/api/waitlist/${enc(entryId)}/accept`, { auth: true });
+}
+
+// ---- Staff
+
+// Staff check a ticket in at the door. -> { reference, quantity, tierName, eventTitle, checkedInAt }
+export function checkIn({ code, eventId }) {
+  return request('POST', '/api/checkin', { body: { code, eventId }, auth: true });
 }
 
 // ---- Organizer

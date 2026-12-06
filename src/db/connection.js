@@ -18,10 +18,13 @@ export function openDatabase(path) {
   if (!columns.some((column) => column.name === 'passwordHash')) {
     db.exec('ALTER TABLE users ADD COLUMN passwordHash TEXT');
   }
-  // Bookings made before Build 8 get the three new columns. They stay empty for old rows.
+  // Bookings made before Build 8 get the three Build 8 columns. They stay empty for old rows.
   const bookingColumns = db.prepare('PRAGMA table_info(bookings)').all().map((column) => column.name);
   if (!bookingColumns.includes('createdAt')) db.exec('ALTER TABLE bookings ADD COLUMN createdAt TEXT');
   if (!bookingColumns.includes('refundCents')) db.exec('ALTER TABLE bookings ADD COLUMN refundCents INTEGER');
   if (!bookingColumns.includes('expiredAt')) db.exec('ALTER TABLE bookings ADD COLUMN expiredAt TEXT');
+  // Bookings from before Build 9 get the check-in columns.
+  if (!bookingColumns.includes('checkedInAt')) db.exec('ALTER TABLE bookings ADD COLUMN checkedInAt TEXT');
+  if (!bookingColumns.includes('checkedInBy')) db.exec('ALTER TABLE bookings ADD COLUMN checkedInBy TEXT');
   return db;
 }

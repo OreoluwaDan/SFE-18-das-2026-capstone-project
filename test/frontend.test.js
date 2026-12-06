@@ -9,10 +9,12 @@ import {
   acceptOffer,
   addTier,
   cancelBooking,
+  checkIn,
   createBooking,
   createEvent,
   getEvent,
   getRefundPreview,
+  getTicket,
   joinWaitlist,
   listEvents,
   listMyBookings,
@@ -31,6 +33,8 @@ import { posterIndex } from '../public/js/poster.js';
 import { clearSession, getSession, loginUrl, safeNext, saveSession } from '../public/js/session.js';
 import {
   HOLD_SECONDS,
+  checkinOption,
+  checkinProblem,
   describeRefund,
   formatClock,
   formatLongDate,
@@ -40,6 +44,7 @@ import {
   lagosInputToIso,
   maxQuantity,
   nairaToCents,
+  qrPath,
   secondsLeft,
   stockInfo,
   validateCardForm,
@@ -77,6 +82,41 @@ describe('dates and times (Lagos time)', () => {
   });
   test('a late UTC time can be the next day in Lagos', () => {
     assert.equal(formatShortDate('2026-12-19T23:30:00Z').day, '20');
+  });
+});
+
+describe('QR picture helpers', () => {
+  test('qrPath draws each run of dark squares on a row as one rectangle', () => {
+    assert.equal(qrPath([[true, true, false, true], [false, false, false, false], [true, false, false, false]]), 'M0 0h2v1h-2zM3 0h1v1h-1zM0 2h1v1h-1z');
+    assert.equal(qrPath([]), '');
+    assert.equal(qrPath([[false, false]]), '');
+  });
+});
+
+describe('check-in messages', () => {
+  test('the event list names the event and its date as text', () => {
+    assert.equal(
+      checkinOption({ title: 'Lagos Tech Meetup', startsAt: '2026-12-19T17:00:00Z' }),
+      'Lagos Tech Meetup · Saturday 19 December 2026',
+    );
+  });
+  test('every refusal tells the door what to do, in one sentence', () => {
+    const when = '2026-12-06T11:02:00Z';
+    assert.deepEqual(checkinProblem({ code: 'INVALID_TICKET' }), { title: 'Do not admit', text: 'This is not a valid ticket code.' });
+    assert.deepEqual(checkinProblem({ code: 'ALREADY_CHECKED_IN', details: { checkedInAt: when } }), {
+      title: 'Do not admit',
+      text: 'This ticket was already used at 12:02\u00a0pm on Sunday 6 December 2026.',
+    });
+    assert.deepEqual(checkinProblem({ code: 'ALREADY_CHECKED_IN' }), { title: 'Do not admit', text: 'This ticket was already used.' });
+    assert.deepEqual(checkinProblem({ code: 'WRONG_EVENT', details: { eventTitle: 'Abuja Jazz Night' } }), {
+      title: 'Wrong event',
+      text: 'This ticket is for Abuja Jazz Night.',
+    });
+    assert.equal(checkinProblem({ code: 'TICKET_CANCELLED' }).text, 'This booking was cancelled or refunded.');
+    assert.equal(checkinProblem({ code: 'TICKET_NOT_PAID' }).text, 'This booking was never paid.');
+    assert.equal(checkinProblem({ code: 'RATE_LIMITED', message: 'Too many attempts. Try again in 9 seconds.' }).text, 'Too many attempts. Try again in 9 seconds.');
+    assert.equal(checkinProblem({ code: 'SOMETHING_NEW', message: 'Oops' }).text, 'Oops');
+    assert.equal(checkinProblem({ code: 'SOMETHING_NEW' }).text, 'Try again.');
   });
 });
 
@@ -334,6 +374,38 @@ describe('api.js talks to the real server', () => {
     assert.equal(booking.quantity, 1);
     await rejectsWith(acceptOffer(offer.id), 'INVALID_STATE');
     assert.equal((await pay(booking.reference, { paymentToken: 'tok_success' })).status, 'paid');
+  });
+
+    test('a paid booking has a ticket code, staff check it in once, and forged codes are refused', async () => {
+    const { event, tiers } = await publishedEvent('org13@example.com', 'Door Show', [{ name: 'General', priceCents: 1000, capacity: 5 }]);
+    const { event: other } = await publishedEvent('org14@example.com', 'Other Show', [{ name: 'General', priceCents: 1000, capacity: 5 }]);
+    await signup({ email: 'lola@example.com', password: 'correct horse battery', role: 'attendee' });
+    const booking = await createBooking({ tierId: tiers[0].id, quantity: 2 });
+    await rejectsWith(getTicket(booking.reference), 'INVALID_STATE');
+    await pay(booking.reference, { paymentToken: 'tok_success' });
+    const { code } = await getTicket(booking.reference);
+    assert.equal(code.split('.').length, 2);
+
+    // An attendee cannot scan, even their own ticket.
+    await rejectsWith(checkIn({ code, eventId: event.id }), 'FORBIDDEN');
+
+    await signup({ email: 'door13@example.com', password: 'correct horse battery', role: 'staff' });
+    await rejectsWith(checkIn({ code, eventId: other.id }), 'WRONG_EVENT');
+    await rejectsWith(checkIn({ code: `${code.slice(0, -3)}AAA`, eventId: event.id }), 'INVALID_TICKET');
+    const admitted = await checkIn({ code, eventId: event.id });
+    assert.deepEqual(
+      { quantity: admitted.quantity, tierName: admitted.tierName, eventTitle: admitted.eventTitle, reference: admitted.reference },
+      { quantity: 2, tierName: 'General', eventTitle: 'Door Show', reference: booking.reference },
+    );
+    assert.equal(admitted.checkedInAt, '2026-12-01T09:00:00.000Z');
+
+    // The second scan is refused, and the error carries when the first one happened.
+    await assert.rejects(checkIn({ code, eventId: event.id }), (error) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.code, 'ALREADY_CHECKED_IN');
+      assert.equal(error.details.checkedInAt, '2026-12-01T09:00:00.000Z');
+      return true;
+    });
   });
 
   test('an organizer sees their own events and can unpublish one', async () => {

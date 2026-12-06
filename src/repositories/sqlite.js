@@ -7,7 +7,7 @@ const toRecord = (row) => (row === undefined ? undefined : { ...row });
 
 // These columns are NULL until they have a value. memory.js leaves such fields
 // out, so the same is done here and both repositories return the same shapes.
-const OPTIONAL_BOOKING_COLUMNS = ['chargeId', 'createdAt', 'refundCents', 'expiredAt'];
+const OPTIONAL_BOOKING_COLUMNS = ['chargeId', 'createdAt', 'refundCents', 'expiredAt', 'checkedInAt', 'checkedInBy'];
 function toBooking(row) {
   if (row === undefined) return undefined;
   const booking = { ...row };
@@ -159,9 +159,11 @@ export function createSqliteRepository(db) {
       const result = run(
         `UPDATE bookings
          SET status = ?, chargeId = COALESCE(?, chargeId),
-             refundCents = COALESCE(?, refundCents), expiredAt = COALESCE(?, expiredAt)
+             refundCents = COALESCE(?, refundCents), expiredAt = COALESCE(?, expiredAt),
+             checkedInAt = COALESCE(?, checkedInAt), checkedInBy = COALESCE(?, checkedInBy)
          WHERE reference = ? AND status = ?`,
         to, changes.chargeId ?? null, changes.refundCents ?? null, changes.expiredAt ?? null,
+        changes.checkedInAt ?? null, changes.checkedInBy ?? null,
         reference, from,
       );
       return result.changes === 1 ? findBooking(reference) : undefined;

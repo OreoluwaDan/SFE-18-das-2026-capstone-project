@@ -1168,3 +1168,88 @@ fieldset {
 .waitlist-result:empty {
   display: none;
 }
+
+/* ---- Build 9: tickets and check-in ---- */
+.ticket {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.ticket[hidden] {
+  display: none;
+}
+.qr {
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+.ticket .note {
+  margin: 0;
+  text-align: center;
+}
+.ticket-code {
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  padding: 10px 12px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--ctl);
+  border-radius: 10px;
+}
+.checkin-form {
+  display: grid;
+  gap: 18px;
+  max-width: 560px;
+}
+.checkin-form .field {
+  margin-bottom: 0;
+}
+.field select {
+  width: 100%;
+  height: 54px;
+  border-radius: 12px;
+  border: 1px solid var(--ctl);
+  background: var(--surface);
+  padding: 0 16px;
+  font-size: 18px;
+}
+.checkin-form .hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.result {
+  padding: 18px 20px;
+  border: 2px solid var(--ctl);
+  border-radius: 14px;
+}
+.result[hidden] {
+  display: none;
+}
+.result:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.result.good {
+  border-color: var(--accent);
+}
+.result.bad {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+  color: var(--err);
+}
+.result-title {
+  display: block;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  margin-bottom: 6px;
+}
+.result p {
+  margin: 4px 0 0;
+}

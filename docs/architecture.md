@@ -84,9 +84,31 @@ flowchart TD
 - **Waitlist.** One seat per entry. When a seat is freed, the first `waiting` entry is moved to `offered` and the seat is held for it (it still counts as sold, so nobody else can book it). The offer lasts 15 minutes. Accepting makes a normal unpaid booking for 1 seat. If the offer runs out, the seat is freed again and goes to the next entry.
 - **The numbers 10 and 15 minutes** are our choices, because the lecturer's text gives none. They are kept in `src/domain/timing.js`.
 
+
+## Tickets, check-in and security (Build 9)
+
+```mermaid
+flowchart TD
+  owner["attendee (owner)"] -->|"GET /api/bookings/:ref/ticket"| tickets["ticketService"]
+  tickets --> token["ticketToken (HMAC-SHA256)"]
+  staff["staff"] -->|"POST /api/checkin"| limit["rateLimit (per IP)"]
+  limit --> checkin["checkinService"]
+  checkin --> token
+  checkin -->|"UPDATE ... WHERE status = 'paid'"| repo[("repository")]
+```
+
+- **Ticket code.** `src/lib/ticketToken.js` builds `base64url(payload) + "." + base64url(HMAC-SHA256(payload))`. The payload is only the booking reference and the time it was made. Checking recomputes the signature and compares it in constant time (`timingSafeEqual`). Every failure gives the same `INVALID_TICKET`, without saying why. The code is made when the owner asks for it and is not stored.
+- **Second secret.** `TICKET_SECRET` (at least 32 characters) is separate from `AUTH_SECRET`, and the app refuses to start if they are equal. There is no default: in production (`NODE_ENV=production`) the server will not start without it, and in any other run it makes a random one and warns (old codes stop working at restart).
+- **Check-in** (`checkinService`): verify the code, find the booking, compare its event with the event staff chose (`WRONG_EVENT`), refuse any booking that is not `paid` (`TICKET_CANCELLED`, `TICKET_NOT_PAID`, `ALREADY_CHECKED_IN` with the first time), then change it from `paid` to `checked_in` in one statement, `UPDATE ... WHERE status = 'paid'`. Only the scan that changes a row admits; a scan that loses re-reads the booking and gets `ALREADY_CHECKED_IN`. Both repositories do this. The booking records `checkedInAt` and `checkedInBy`; `checkedInBy` is not shown to attendees.
+- **Staff and events.** Staff pick the event on the check-in page and the server compares it with the ticket. The lecturer's text does not say how staff are created or assigned to events, so we did not build assignment; any staff account can check in any event.
+- **Security headers** (`src/http/securityHeaders.js`) are set on every response: a Content-Security-Policy with `script-src 'self'` and `style-src 'self'` (so no inline script or style), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and a Permissions-Policy. A test scans every page in `public/` for inline script and style.
+- **Rate limits** (`src/lib/rateLimit.js`): a fixed window per IP address, kept in memory, read from the socket (not from `X-Forwarded-For`, which a client can fake). Defaults: login 10 per 15 minutes, check-in 120 per minute.
+- **QR picture.** `public/js/qr.js` is our own encoder (byte mode, versions 1 to 10, Reed-Solomon over GF(256)), because the lecturer's `qr.js` was not in the repository. The page draws the result as an SVG with `public/js/ui.js`. We checked it against OpenCV's QR decoder (see the AI log).
+- **CI.** `.github/workflows/ci.yml` runs `npm test` on Node 22 for every push and pull request.
+
 ## Data model
 
-The tables are in `src/db/schema.sql`. Build 8 added `createdAt`, `refundCents` and `expiredAt` to bookings and a `waitlist_entries` table; an older database gets the new columns when it is opened (an old bookings table does not get the check on `refundCents`). Since Build 7. Since Build 7, `organizerId` and `userId` are ids of real accounts, and the database refuses a booking or event for a user that does not exist. A database made before Build 7 gets the `passwordHash` column when it is opened. Old placeholder user rows have no email, so nobody can log in as them. Events made by the terminal demo have no `organizerId`.
+The tables are in `src/db/schema.sql`.Build 8 added createdAt, refundCentsandexpiredAtto bookings and awaitlist_entriestable. Build 9 addedcheckedInAtandcheckedInBy to bookings; an older database gets the new columns when it is opened (an old bookings table does not get the check on `refundCents`). Since Build 7. Since Build 7, `organizerId` and `userId` are ids of real accounts, and the database refuses a booking or event for a user that does not exist. A database made before Build 7 gets the `passwordHash` column when it is opened. Old placeholder user rows have no email, so nobody can log in as them. Events made by the terminal demo have no `organizerId`.
 
 ```mermaid
 erDiagram
@@ -99,7 +121,7 @@ erDiagram
 
   USERS {
     string id PK
-    string name "not used yet"
+    string name "not used yet"  
     string email UK "lower case"
     string role "attendee, organizer or staff"
     string passwordHash "scrypt hash, never the password"

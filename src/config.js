@@ -23,6 +23,24 @@ export function parseAuthSecret(value) {
 
 export const AUTH_SECRET = parseAuthSecret(process.env.AUTH_SECRET);
 
+// The secret that signs the codes on tickets. It must be a DIFFERENT secret from AUTH_SECRET.
+// In production it must be set. Otherwise a random one is made for each run, and then
+// codes shown before a restart stop working.
+export function parseTicketSecret(value, { production = false, authSecret } = {}) {
+  if (value === undefined || value === '') {
+    if (production) throw new RangeError('TICKET_SECRET must be set when NODE_ENV is production');
+    return undefined;
+  }
+  if (value.length < 32) throw new RangeError('TICKET_SECRET must be at least 32 characters');
+  if (value === authSecret) throw new RangeError('TICKET_SECRET must be different from AUTH_SECRET');
+  return value;
+}
+
+export const TICKET_SECRET = parseTicketSecret(process.env.TICKET_SECRET, {
+  production: process.env.NODE_ENV === 'production',
+  authSecret: AUTH_SECRET,
+});
+
 // By default the database is data/ticketing.db inside the project folder.
 export const DATABASE_PATH =
   process.env.DATABASE_PATH || fileURLToPath(new URL('../data/ticketing.db', import.meta.url));

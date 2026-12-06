@@ -89,6 +89,7 @@ function accountLinks(current) {
   if (!session) return [navLink('/login.html', 'Log in', 'login', current)];
   const links = [navLink('/tickets.html', 'My tickets', 'tickets', current)];
   if (session.user.role === 'organizer') links.push(navLink('/organizer.html', 'Organizer', 'organizer', current));
+  if (session.user.role === 'staff') links.push(navLink('/checkin.html', 'Check-in', 'checkin', current));
   links.push(
     el('button', {
       type: 'button',
