@@ -148,4 +148,47 @@
 - Still open from Build 7: the token is kept in `localStorage`, there is no server-side logout, there is no limit on login attempts, and FORBIDDEN versus NOT_FOUND shows that a booking exists. `node:sqlite` is experimental.
 - Staff accounts can be created, but nothing assigns staff to events yet (Build 9).
 
+## Build 9
+
+### Prompt 1: QR check-in, CI, security headers and rate limiting (docs/build-9.md)
+- **What we asked:** The lecturer's Build 9 prompt: a signed ticket code (HMAC-SHA256, constant-time compare, only the booking reference and the time it was made in the payload, a secret that is separate and has no default), a QR code on the tickets page, `checkinService`, `POST /api/checkin`, a staff-only `checkin.html`, forged, repeated, cancelled and simultaneous scans handled, security headers, rate limiting, a CI workflow, `docs/security-checklist.md`, `.env.example` and tests. We also asked the AI to check whether the lecturer's repository had the `qr.js` the prompt mentions. The AI listed the file names only and read no solution code. The file is not in that repository.
+- **What the AI returned:**
+  - Backend: `ticketToken.js`, `ticketService.js`, `checkinService.js`, `rateLimit.js`, `securityHeaders.js`, new error codes (`INVALID_TICKET`, `WRONG_EVENT`, `ALREADY_CHECKED_IN`, `TICKET_CANCELLED`, `TICKET_NOT_PAID`, `RATE_LIMITED`), `checkedInAt` and `checkedInBy` columns with a migration for old databases, `TICKET_SECRET` in the settings, and a check-in that changes `paid` to `checked_in` in one `UPDATE ... WHERE status = 'paid'` in both repositories.
+  - Website: a "Show ticket" button on My tickets with the QR picture, the code as text and a Copy button, a staff-only `checkin.html` (choose the event, paste the code), and a "Check-in" link in the header for staff only.
+  - `public/js/qr.js`: **our own QR encoder**, written by the AI because the lecturer's file is missing. It draws to an SVG, with no outside package. It was not copied from or based on any lecturer code.
+  - Other: `.github/workflows/ci.yml`, `.env.example`, `docs/security-checklist.md`, and updates to `api-examples.md`, `architecture.md` and `user-stories.md`.
+  - Tests: `test/build9.test.js` (62 tests, including forged, duplicate, cancelled, wrong role, wrong event, a test that forces two scans to both read the booking as paid, and 20 scans at once, on the in-memory repository and on SQLite), `test/qr.test.js` (12 tests) and 4 new website tests. In the AI's copy 321 tests passed, and on our machine 321 passed after the last part.
+- **Decisions the lecturer's text does not give.** The AI chose these and told us. We have not asked the lecturer.
+  - Staff choose the event on the check-in page and the server compares it with the ticket (`WRONG_EVENT`). We did not build staff-to-event assignment, so any staff account can check in any event.
+  - The code is made when the owner asks for it (`GET /api/bookings/:reference/ticket`, owner only, paid or checked-in bookings) and is not stored.
+  - One scan admits the whole booking.
+  - Rate limits of 10 logins per 15 minutes and 120 check-ins per minute, per IP address, in memory, with the IP taken from the socket.
+  - Check-in by pasting or a USB scanner. No camera scanning.
+  - The route name, the error codes and the exact Content-Security-Policy.
+  - The Given/When/Then wording of S14, S15 and S16 is ours.
+- **How the AI checked the QR code.** A QR code that looks right can still fail to scan, so the AI checked the encoder with OpenCV's decoder. The Reed-Solomon bytes match the worked example in the QR standard ("HELLO WORLD", version 1-M). Decoding with exact corner positions worked on 105 of 105 images. OpenCV's ArUco-based detector read 195 of 195, including real ticket codes at three sizes. A screenshot of the real page, taken in Chromium, decoded to the ticket code.
+- **What was wrong (or "nothing was wrong"):**
+  - OpenCV's plain detector failed to find 4 of 65 images. The AI did not accept that or ignore it: it decoded the same images with exact corners (all read) and with the ArUco detector (all read), which shows the detector missed them, not that the encoder was wrong.
+  - The AI's first run of its mutation checks was invalid: it used a command (`node --test test/`) that cannot start the tests here, so every result said "fail". The AI noticed that every line was the same and ran it again with the right command. The valid run broke the code in 13 ways on purpose: 12 were caught by a test, and 1 changed nothing that can be observed (check-in admitting a cancelled booking, which the atomic update still refuses). A second run on the QR encoder and its drawing code broke 6 things (wrong field polynomial, wrong mask pattern, unmasked format bits, wrong block order, missing dark square, a dropped run in the drawing) and a test caught all 6.
+  - In a screenshot of the check-in page the AI saw the event list showing "[object Object]" after the title, because the date helper returns an object. It fixed it with a small function, added a test, and ran the page again: the list now reads "Lagos Tech Meetup · Wednesday 16 December 2026".
+  - One test file forgot an import (`qrPath`) and failed until the AI added it.
+  - When we pasted Part 9A, the AI's instruction for one edit (`src/db/connection.js`) left out the closing brace of the function. Our first `npm test` showed 4 test files failing with `SyntaxError: Unexpected end of input` (125 tests passed, 4 files failed). The AI sent the whole file again, and the next run showed 243 passing and 0 failing. From then on the AI sends whole files for edited code.
+  - When we pasted Part 9F (the website tests), one import line (`qrPath`) was not added to `test/frontend.test.js`. The first run showed `ReferenceError: qrPath is not defined`. We checked the imports with `Select-String`, found 4 of 5 present, added the missing line, and the run then passed.
+  - In the AI's browser check (Chromium at 390px wide) an organizer made an event, an attendee booked and paid, the attendee's ticket QR was shown, staff scanned it (Admit), scanned it again (refused with the time of the first scan) and scanned an edited code (not valid). An attendee saw "Staff accounts only". There was no sideways scrolling, no page error and no Content-Security-Policy error.
+  - We have not run the website by hand (in our own browser) for Build 9, and the debugging exercise from Build 8 is still not done.
+- **What we changed:** Nothing in the AI's code. We ran `npm test` ourselves after each part.
+
+## Known limits after Build 9
+- The ticket code never expires by itself. It works while the booking is paid.
+- If someone cancels a paid booking while staff check it in at the same moment, the refund can be paid for a ticket that was admitted, because the gateway refund happens before the status change.
+- Rate limit counters are in memory, so they reset when the server restarts and are not shared between servers. Everyone behind one proxy shares one limit, because we read the socket address, not `X-Forwarded-For` (which a client can fake).
+- Check-in is by pasting the code or a USB scanner. There is no camera scanning.
+- Anyone can sign up as `staff` through the API, and staff are not assigned to events.
+- The login token is in `localStorage`, there is no server-side logout, and `FORBIDDEN` versus `NOT_FOUND` shows that a booking exists.
+- The times (10 and 15 minutes), the rate limits and the policy numbers are our choice, because the lecturer's text gives none.
+- `node:sqlite` is experimental, and an old database has no check on `refundCents`.
+
+## The AI got this wrong (for the demo)
+When the AI first ran its mutation checks for Build 9, every line said "fail 1". A quick read suggests that every test was catching a bug. The AI saw the same result on every line and worked out that the command itself could not start the tests, so the whole run was meaningless. It reran with the right command and got the real result (12 of 13 caught, 1 equivalent). The lesson: a check that always says "fail" or always says "pass" proves nothing until it has been seen to give both answers.
+
 

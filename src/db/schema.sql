@@ -47,7 +47,10 @@ CREATE TABLE IF NOT EXISTS bookings (
   -- Money given back when a paid booking was cancelled. NULL if none.
   refundCents INTEGER CHECK (refundCents IS NULL OR refundCents >= 0),
   -- Set when the expiry job cancelled an unpaid booking.
-  expiredAt   TEXT
+  expiredAt   TEXT,
+  -- Set when staff scanned the ticket at the door, and which staff account did it.
+  checkedInAt TEXT,
+  checkedInBy TEXT REFERENCES users (id)
 ) STRICT;
 
 -- One row each time someone joins the line for a sold-out tier, one seat per row.

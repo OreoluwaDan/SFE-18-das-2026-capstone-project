@@ -129,6 +129,21 @@ The Build 8 text gives the policy; the Given/When/Then wording below is ours.
 5. **Given** two accepts at the same moment, **then** exactly one booking is made.
 6. (On the screen) **Given** a sold-out tier, **then** the event page shows "Join waitlist"; **given** an offer, **then** My tickets shows a countdown and an "Accept the seat" button.
 
+### S14: Scan a ticket at the door (criteria from Build 9)
+The Given/When/Then wording is ours.
+1. **Given** a paid booking, **when** its owner opens My tickets and presses "Show ticket", **then** a QR code and the same code as text are shown. The code holds no name, email or price.
+2. **Given** a valid ticket for this event, **when** staff submit it, **then** the booking becomes `checked_in`, the time is saved, and the screen says "Admit" with the number of tickets.
+3. **Given** a valid ticket for another event, **when** staff submit it, **then** it is refused with `WRONG_EVENT` and nothing changes.
+4. **Given** an attendee or organizer account, or no login, **when** they use check-in, **then** they are refused (`FORBIDDEN` or `UNAUTHENTICATED`).
+5. (On the screen) **Given** a staff account, **then** the header shows "Check-in"; **given** anyone else, **then** it does not.
+
+### S15: Forged and repeated scans are rejected (criteria from Build 9)
+1. **Given** a code that was edited, made up, or signed with another secret, **when** it is submitted, **then** it is refused with `INVALID_TICKET`, and nothing says which part was wrong.
+2. **Given** a ticket already used, **when** it is submitted again, **then** it is refused with `ALREADY_CHECKED_IN` and shows the time of the first check-in.
+3. **Given** a booking that was cancelled or refunded after the code was made, **when** the code is submitted, **then** it is refused with `TICKET_CANCELLED`.
+4. **Given** two scans of the same ticket at the same moment, **then** exactly one is admitted.
+5. **Given** more than 120 check-ins from one IP address in a minute, or 10 logins in 15 minutes, **then** the next request gets 429 `RATE_LIMITED`.
+
 ### S16: Automated tests
 1. (Build 2) **Given** the project, **when** someone runs `npm test`, **then** every test runs and the command fails if any test fails.
 2. (Build 9) **Given** a push to GitHub, **when** the workflow runs, **then** `npm test` runs automatically, and a failing test shows as a failed check.

@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DomainError } from '../domain/errors.js';
+import { applySecurityHeaders } from './securityHeaders.js';
 import { Router } from './router.js';
 
 const PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
@@ -39,6 +40,11 @@ const STATUS_BY_CODE = {
   NOT_SOLD_OUT: 409,
   ALREADY_ON_WAITLIST: 409,
   OFFER_EXPIRED: 409,
+  WRONG_EVENT: 409,
+  ALREADY_CHECKED_IN: 409,
+  TICKET_CANCELLED: 409,
+  TICKET_NOT_PAID: 409,
+  RATE_LIMITED: 429,
 };
 
 // File system errors that simply mean "there is no such file".
@@ -50,8 +56,11 @@ function sendJson(response, status, body) {
   response.end(text);
 }
 
-function sendError(response, status, code, message) {
-  sendJson(response, status, { error: { code, message } });
+// `details` carries extra facts, such as when a ticket was first used. A rate limit
+// also sets the Retry-After header, the number of seconds to wait.
+function sendError(response, status, code, message, details) {
+  if (details?.retryAfterSeconds) response.setHeader('retry-after', String(details.retryAfterSeconds));
+  sendJson(response, status, { error: { code, message, ...(details === undefined ? {} : { details }) } });
 }
 
 async function readJsonBody(request) {
@@ -100,6 +109,7 @@ export function createApp({ router = new Router(), publicDirectory = PUBLIC_DIRE
   router.add('GET', '/health', () => ({ status: 200, body: { status: 'ok' } }));
 
   return createServer(async (request, response) => {
+    applySecurityHeaders(response);
     try {
       if (!request.url.startsWith('/')) {
         throw new DomainError('VALIDATION', 'The path is not valid');
@@ -112,7 +122,9 @@ export function createApp({ router = new Router(), publicDirectory = PUBLIC_DIRE
       if (route) {
         const query = Object.fromEntries(searchParams);
         const { headers } = request;
-        const result = await route.handler({ params: route.params, query, body, headers });
+        // The address of the connection. It is never taken from a header the client can set.
+        const ip = request.socket.remoteAddress ?? 'unknown';
+        const result = await route.handler({ params: route.params, query, body, headers, ip });
         sendJson(response, result.status, result.body);
       } else if (!isApi && (request.method === 'GET' || request.method === 'HEAD')) {
         await serveFile(response, pathname, publicDirectory);
@@ -123,7 +135,7 @@ export function createApp({ router = new Router(), publicDirectory = PUBLIC_DIRE
       if (response.headersSent) {
         response.destroy();
       } else if (error instanceof DomainError) {
-        sendError(response, STATUS_BY_CODE[error.code] ?? 400, error.code, error.message);
+        sendError(response, STATUS_BY_CODE[error.code] ?? 400, error.code, error.message, error.details);
       } else {
         // Details stay in the server's terminal. The client never sees them.
         console.error(error);

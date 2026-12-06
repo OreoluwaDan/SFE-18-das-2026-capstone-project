@@ -1,10 +1,12 @@
 // My tickets: the logged-in user's own bookings, seat offers from the waitlist, and the waitlist.
-import { ApiError, acceptOffer, cancelBooking, getRefundPreview, listMyBookings, listMyWaitlist } from '../api.js';
+import { ApiError, acceptOffer, cancelBooking, getRefundPreview, getTicket, listMyBookings, listMyWaitlist } from '../api.js';
 import { mountHeader } from '../layout.js';
+import { encodeQr } from '../qr.js';
 import { getSession, redirectToLogin } from '../session.js';
 import {
   HOLD_SECONDS,
   describeRefund,
+  drawQr,
   el,
   formatClock,
   formatLongDate,
@@ -50,6 +52,44 @@ function showProblem(box, title, error) {
 }
 
 // ---- Bookings
+
+// The ticket: the QR code, and the same code as text for a staff member who cannot scan.
+function ticketContents(booking, code) {
+  let picture = null;
+  try {
+    picture = drawQr(encodeQr(code).modules, `QR code for booking ${booking.reference}`);
+  } catch {
+    // Without the picture the text code below still works.
+  }
+  const field = el('input', {
+    class: 'ticket-code',
+    type: 'text',
+    readonly: true,
+    value: code,
+    'aria-label': 'Ticket code',
+  });
+  const copy = el('button', { type: 'button', class: 'btn ghost small', text: 'Copy code' });
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      copy.textContent = 'Copied';
+    } catch {
+      field.select();
+      copy.textContent = 'Press copy now';
+    }
+  });
+  return [
+    picture,
+    el('p', {
+      class: 'note',
+      text: booking.status === 'checked_in'
+        ? 'This ticket was already used at the door.'
+        : 'Show this at the door. It works once.',
+    }),
+    field,
+    copy,
+  ];
+}
 
 function bookingCard(booking, reload) {
   const { event } = booking;
@@ -130,6 +170,39 @@ function bookingCard(booking, reload) {
     actions.append(cancel);
   }
 
+  if (booking.status === 'checked_in' && booking.checkedInAt) {
+    notes.push(`Checked in at ${formatTime(booking.checkedInAt)} on ${formatLongDate(booking.checkedInAt)}.`);
+  }
+  // Paid and used tickets can be shown. The code is fetched when it is asked for.
+  let ticketPanel = null;
+  if (booking.status === 'paid' || booking.status === 'checked_in') {
+    ticketPanel = el('div', { class: 'ticket', hidden: true });
+    const toggle = el('button', { type: 'button', class: 'btn small', text: 'Show ticket', 'aria-expanded': 'false' });
+    toggle.addEventListener('click', async () => {
+      if (!ticketPanel.hidden) {
+        ticketPanel.hidden = true;
+        toggle.textContent = 'Show ticket';
+        toggle.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      toggle.disabled = true;
+      problem.hidden = true;
+      try {
+        const { code } = await getTicket(booking.reference);
+        ticketPanel.replaceChildren(...ticketContents(booking, code));
+        ticketPanel.hidden = false;
+        toggle.textContent = 'Hide ticket';
+        toggle.setAttribute('aria-expanded', 'true');
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') return redirectToLogin();
+        showProblem(problem, 'The ticket did not load.', error);
+      } finally {
+        toggle.disabled = false;
+      }
+    });
+    actions.prepend(toggle);
+  }
+
   if (booking.status === 'refunded' && booking.refundCents !== undefined) {
     notes.push(`${formatPrice(booking.refundCents)} was refunded to your card.`);
   }
@@ -151,6 +224,7 @@ function bookingCard(booking, reload) {
     ]),
     el('div', { class: 'line' }, [el('span', { text: 'Reference' }), el('b', { class: 'num reference-small', text: booking.reference })]),
     ...notes.map((text) => el('p', { class: 'note', text })),
+    ticketPanel,
     problem,
     actions.childElementCount > 0 ? actions : null,
   ]);

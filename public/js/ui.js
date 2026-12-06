@@ -122,6 +122,80 @@ export function formatClock(totalSeconds) {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+// ---- QR picture
+
+// The dark squares as one SVG path. A run of dark squares on a row is one rectangle.
+export function qrPath(modules) {
+  const parts = [];
+  modules.forEach((row, y) => {
+    let x = 0;
+    while (x < row.length) {
+      if (!row[x]) {
+        x += 1;
+      } else {
+        let end = x;
+        while (end < row.length && row[end]) end += 1;
+        parts.push(`M${x} ${y}h${end - x}v1h${x - end}z`);
+        x = end;
+      }
+    }
+  });
+  return parts.join('');
+}
+
+// The QR code is always black on white, in both themes, so a phone can read it. The empty
+// border of 4 squares around it is part of the standard.
+const QUIET_ZONE = 4;
+export function drawQr(modules, label) {
+  const size = modules.length + QUIET_ZONE * 2;
+  return svg(
+    'svg',
+    {
+      class: 'qr',
+      viewBox: `${-QUIET_ZONE} ${-QUIET_ZONE} ${size} ${size}`,
+      role: 'img',
+      'aria-label': label,
+      'shape-rendering': 'crispEdges',
+    },
+    [
+      svg('rect', { x: -QUIET_ZONE, y: -QUIET_ZONE, width: size, height: size, fill: '#fff' }),
+      svg('path', { d: qrPath(modules), fill: '#000' }),
+    ],
+  );
+}
+
+// ---- Check-in
+
+// The line for an event in the check-in list: its name and its date, as text.
+export function checkinOption({ title, startsAt }) {
+  return `${title} · ${formatLongDate(startsAt)}`;
+}
+
+// What the door sees when a scan is refused: a short title, and one sentence.
+export function checkinProblem({ code, message, details = {} }) {
+  const when = details.checkedInAt
+    ? ` at ${formatTime(details.checkedInAt)} on ${formatLongDate(details.checkedInAt)}`
+    : '';
+  switch (code) {
+    case 'INVALID_TICKET':
+      return { title: 'Do not admit', text: 'This is not a valid ticket code.' };
+    case 'ALREADY_CHECKED_IN':
+      return { title: 'Do not admit', text: `This ticket was already used${when}.` };
+    case 'WRONG_EVENT':
+      return { title: 'Wrong event', text: `This ticket is for ${details.eventTitle ?? 'a different event'}.` };
+    case 'TICKET_CANCELLED':
+      return { title: 'Do not admit', text: 'This booking was cancelled or refunded.' };
+    case 'TICKET_NOT_PAID':
+      return { title: 'Do not admit', text: 'This booking was never paid.' };
+    case 'RATE_LIMITED':
+      return { title: 'Too many tries', text: message };
+    case 'FORBIDDEN':
+      return { title: 'Staff only', text: 'Only staff accounts can check people in.' };
+    default:
+      return { title: 'Could not check in', text: message || 'Try again.' };
+  }
+}
+
 // ---- Refunds
 
 // The sentence shown before someone cancels. `preview` is what the refund-preview call returns.
