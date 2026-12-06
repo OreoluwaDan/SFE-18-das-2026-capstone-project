@@ -1090,3 +1090,81 @@ fieldset {
     padding-top: 24px;
   }
 }
+
+
+/* ---- Build 8: refunds, waitlist, offers ---- */
+.actions[hidden],
+.btn[hidden] {
+  display: none;
+}
+.confirm {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--ctl);
+  border-radius: 14px;
+}
+.confirm-text {
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+.confirm-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.card .confirm .actions {
+  margin-top: 0;
+}
+.tickets-section {
+  margin-bottom: 28px;
+}
+.section-title {
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  margin-bottom: 14px;
+}
+.tickets-section .cards {
+  padding-bottom: 0;
+}
+.card.offer {
+  border-color: var(--accent);
+}
+.card .note {
+  text-align: left;
+}
+.status.offered {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.status.waiting {
+  color: var(--muted);
+}
+.waitlist {
+  padding: 22px 26px 26px;
+  border-top: 1px solid var(--line);
+}
+.waitlist h2 {
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.waitlist .note {
+  text-align: left;
+  margin: 0 0 14px;
+}
+.waitlist-row {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.waitlist-row .btn {
+  width: auto;
+  justify-self: start;
+  padding: 0 24px;
+}
+.waitlist-result {
+  color: var(--muted);
+  font-size: 15px;
+}
+.waitlist-result:empty {
+  display: none;
+}

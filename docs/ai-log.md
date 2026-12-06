@@ -113,3 +113,39 @@
 - Anyone can sign up as `staff`. A staff account can do nothing yet, and nothing assigns staff to events, although the README says staff scan tickets "for events they are assigned to". We decide this in Build 9.
 
 
+## Build 8
+
+### Prompt 1: Refunds, expiry, waitlist and the test suite (docs/build-8.md)
+- **What we asked:** The lecturer's Build 8 prompt: cancel a paid booking with a refund by the policy (S09), expire unpaid bookings (S10), a waitlist for sold-out tiers (S11), offers of freed seats in order and for a limited time (S12), and a thorough test suite. The prompt also has a debugging exercise (see below). The AI also read the lecturer's public repository for its instruction documents only (README, user stories, Builds 7 to 9). It did not read any solution code from it.
+- **What the AI returned:**
+  - Backend: a clock that tests can control (`src/lib/clock.js`), the refund rule (`src/domain/refundPolicy.js`), the time settings (`src/domain/timing.js`), `seatService` (every way a seat comes back goes through it), `waitlistService`, the maintenance job (`src/jobs/maintenance.js`), a refund call in the mock payment gateway, a `refund-preview` route, four waitlist routes, five new error codes, new columns on bookings (`createdAt`, `refundCents`, `expiredAt`) and a `waitlist_entries` table, with a migration for old databases. The server runs the job every 30 seconds.
+  - Website: a refund amount shown before a paid booking is cancelled, "Join waitlist" on sold-out tiers, offers with a countdown and an Accept button on My tickets, a waitlist section, and "Pay now" for held seats. Accepting an offer opens checkout directly.
+  - Tests: `test/build8.test.js` (refund boundaries, then the S09 to S12 cases run on both the in-memory repository and SQLite, including a test that forces two cancels to both read the booking as paid), a SQLite test for old databases, and new website tests.
+  - Docs: `api-examples.md`, `architecture.md` and the criteria for S09 to S12 in `user-stories.md`.
+  - In the AI's copy 243 tests passed. On our machine `npm test` also showed 243 passing and 0 failing. The AI also ran the website in Chromium at 390px wide (join the waitlist, refund confirmation, offer and countdown, accept, pay) with no page errors and no sideways scrolling. The AI ran 14 mutation checks (it broke the code on purpose to see if a test fails): 13 were caught by a test, and 1 changed nothing that can be observed.
+- **Decisions the lecturer's text does not give.** The AI chose these and told us. We have not asked the lecturer.
+  - An unpaid booking is held for 10 minutes and an offer for 15 minutes.
+  - A paid booking that is cancelled ends as `refunded` when money goes back, and as `cancelled` when the policy gives 0%.
+  - One waitlist entry is one seat.
+  - An offered seat is held, so it still counts as sold until it is accepted or runs out.
+  - Accepting an offer makes an unpaid booking that has the normal hold.
+  - The route names (`/refund-preview`, `/api/waitlist`) and the error codes `EVENT_STARTED`, `BOOKING_EXPIRED`, `NOT_SOLD_OUT`, `ALREADY_ON_WAITLIST` and `OFFER_EXPIRED`.
+  - The Given/When/Then wording of the S09 to S12 criteria is ours.
+- **What was wrong (or "nothing was wrong"):**
+  - After the first backend change, 12 older tests failed because they built the booking service without a clock. The AI gave the booking service defaults, and they passed again.
+  - Two old tests no longer matched the rules (a paid booking "cannot be cancelled yet"), so one was rewritten and one was removed.
+  - On our machine, the first run after the backend parts gave 163 passing and 2 failing, which the AI had said to expect. One of those failures showed a real weakness: that old test used an event dated 5 December 2026, so it passed or failed depending on today's date. The date had passed, so cancelling gave `EVENT_STARTED`. The AI fixed this by giving the website tests a fixed clock and removing that test.
+  - One of the AI's mutation checks (breaking the compare-and-set in the in-memory repository) was first missed, because the "two cancels at the same moment" test did not really run at the same moment. The AI added a test that forces both requests to read the booking as paid before either changes it, and it then caught the mutation. The AI also removed a "pay and expire at the same moment" test because it proved nothing.
+  - One of the AI's own new website tests was wrong: it expected a third person to be refused the waitlist while a seat was held for someone else. A held seat counts as sold, so joining is correct. The AI fixed the test, not the code.
+  - The debugging exercise is not done. The lecturer's repository does not contain the file it refers to, and we have not asked for it yet. We will write that up ourselves once we have it. We have not run the website by hand yet.
+- **What we changed:** Nothing in the AI's logic. We ran `npm test` ourselves after the backend parts and after the website part.
+
+## Known limits after Build 8
+- The two hold times (10 and 15 minutes) are our choice. An unpaid booking and an offer are checked when someone pays or accepts and by the job every 30 seconds, so an expired one can stay visible for up to 30 seconds.
+- If the gateway refund works but saving the booking then fails, the refund is not undone. If two cancels race, the gateway refunds each booking reference once, so the money is not paid twice.
+- Joining the waitlist is not blocked after an event has started, and there is no way to leave the waitlist.
+- An old database does not get the check on `refundCents`.
+- Still open from Build 7: the token is kept in `localStorage`, there is no server-side logout, there is no limit on login attempts, and FORBIDDEN versus NOT_FOUND shows that a booking exists. `node:sqlite` is experimental.
+- Staff accounts can be created, but nothing assigns staff to events yet (Build 9).
+
+

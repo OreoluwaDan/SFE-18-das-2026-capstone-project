@@ -111,6 +111,29 @@ export function listMyBookings() {
   return request('GET', '/api/bookings', { auth: true });
 }
 
+// What cancelling would refund right now. Changes nothing.
+// -> { reference, amountCents, percent, refundCents, paid }
+export function getRefundPreview(reference) {
+  return request('GET', `/api/bookings/${enc(reference)}/refund-preview`, { auth: true });
+}
+
+// ---- Waitlist (a logged-in user)
+
+// Join the line for a sold-out tier. -> an entry with `position`, `tierName` and `event`
+export function joinWaitlist(tierId) {
+  return request('POST', '/api/waitlist', { body: { tierId }, auth: true });
+}
+
+// -> { entries: [...] }, only this user's, newest first
+export function listMyWaitlist() {
+  return request('GET', '/api/waitlist', { auth: true });
+}
+
+// Accepting an offer makes an unpaid booking for one seat. -> that booking
+export function acceptOffer(entryId) {
+  return request('POST', `/api/waitlist/${enc(entryId)}/accept`, { auth: true });
+}
+
 // ---- Organizer
 
 // -> { events: [...] } with their tiers, drafts included

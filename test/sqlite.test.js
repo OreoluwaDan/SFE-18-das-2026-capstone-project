@@ -147,6 +147,31 @@ describe('users in SQLite', () => {
   });
 });
 
+describe('bookings in SQLite from before Build 8', () => {
+  test('an old bookings table gets createdAt, refundCents and expiredAt, and old rows are kept', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'ticketing-old8-'));
+    const path = join(folder, 'old.db');
+    try {
+      const old = new DatabaseSync(path);
+      old.exec(`CREATE TABLE bookings (
+        id TEXT PRIMARY KEY NOT NULL, reference TEXT NOT NULL UNIQUE, userId TEXT NOT NULL,
+        tierId TEXT NOT NULL, quantity INTEGER NOT NULL, amountCents INTEGER NOT NULL,
+        status TEXT NOT NULL, chargeId TEXT) STRICT`);
+      old.exec("INSERT INTO bookings VALUES ('b1', 'OLDREF22', 'u', 't', 1, 100, 'pending', NULL)");
+      old.close();
+
+      const db = openDatabase(path);
+      const columns = db.prepare('PRAGMA table_info(bookings)').all().map((column) => column.name);
+      for (const name of ['createdAt', 'refundCents', 'expiredAt']) assert.ok(columns.includes(name), name);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM bookings').get().n, 1);
+      assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name = 'waitlist_entries'").get());
+      db.close();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('data survives a restart', () => {
   test('a new server on the same file still has the event', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'ticketing-'));

@@ -6,14 +6,18 @@ import { createApp } from '../src/http/app.js';
 import { createTicketingApp } from '../src/wiring.js';
 import {
   ApiError,
+  acceptOffer,
   addTier,
   cancelBooking,
   createBooking,
   createEvent,
   getEvent,
+  getRefundPreview,
+  joinWaitlist,
   listEvents,
   listMyBookings,
   listMyEvents,
+  listMyWaitlist,
   login,
   logout,
   pay,
@@ -26,6 +30,8 @@ import {
 import { posterIndex } from '../public/js/poster.js';
 import { clearSession, getSession, loginUrl, safeNext, saveSession } from '../public/js/session.js';
 import {
+  HOLD_SECONDS,
+  describeRefund,
   formatClock,
   formatLongDate,
   formatPrice,
@@ -71,6 +77,26 @@ describe('dates and times (Lagos time)', () => {
   });
   test('a late UTC time can be the next day in Lagos', () => {
     assert.equal(formatShortDate('2026-12-19T23:30:00Z').day, '20');
+  });
+});
+
+describe('describeRefund', () => {
+  test('says what comes back, in naira', () => {
+    assert.equal(
+      describeRefund({ amountCents: 1000000, percent: 100, refundCents: 1000000, paid: true }),
+      'You get back ₦10,000, all of what you paid.',
+    );
+    assert.equal(
+      describeRefund({ amountCents: 1000000, percent: 50, refundCents: 500000, paid: true }),
+      'You get back ₦5,000, 50% of the ₦10,000 you paid.',
+    );
+  });
+  test('says plainly when nothing comes back, and for an unpaid booking', () => {
+    assert.match(describeRefund({ amountCents: 1000000, percent: 0, refundCents: 0, paid: true }), /No money comes back/);
+    assert.match(describeRefund({ amountCents: 1000000, percent: 0, refundCents: 0, paid: false }), /not paid/);
+  });
+  test('the hold shown on the pages is the 10 minutes the server enforces', () => {
+    assert.equal(HOLD_SECONDS, 600);
   });
 });
 
@@ -130,7 +156,8 @@ describe('api.js talks to the real server', () => {
   const eventDetails = { title: 'Lagos Tech Meetup', city: 'Lagos', venue: 'Yaba Hub', startsAt: '2026-12-19T17:00:00Z' };
 
   before(async () => {
-    server = createTicketingApp({ authSecret: 'test-secret-test-secret-test-1234' });
+    // A fixed clock, so these tests do not depend on today's date.
+    server = createTicketingApp({ authSecret: 'test-secret-test-secret-test-1234', now: () => Date.parse('2026-12-01T09:00:00Z') });
     await new Promise((resolve) => server.listen(0, resolve));
     base = `http://localhost:${server.address().port}`;
     setApiBase(base);
@@ -220,7 +247,6 @@ describe('api.js talks to the real server', () => {
     await rejectsWith(pay(booking.reference, { paymentToken: 'tok_declined' }), 'PAYMENT_DECLINED');
     assert.equal((await pay(booking.reference, { paymentToken: 'tok_success' })).status, 'paid');
     await rejectsWith(pay(booking.reference, { paymentToken: 'tok_success' }), 'INVALID_TRANSITION');
-    await rejectsWith(cancelBooking(booking.reference), 'INVALID_STATE');
 
     const { bookings } = await listMyBookings();
     assert.equal(bookings.length, 1);
@@ -245,6 +271,69 @@ describe('api.js talks to the real server', () => {
     assert.deepEqual((await listMyBookings()).bookings, []);
     await rejectsWith(createEvent(eventDetails), 'FORBIDDEN');
     await rejectsWith(listMyEvents(), 'FORBIDDEN');
+  });
+
+    test('a tier with seats left cannot be waitlisted', async () => {
+    const { tiers } = await publishedEvent('org12@example.com', 'Open Show', [{ name: 'General', priceCents: 1000, capacity: 5 }]);
+    await signup({ email: 'kay@example.com', password: 'correct horse battery', role: 'attendee' });
+    await rejectsWith(joinWaitlist(tiers[0].id), 'NOT_SOLD_OUT');
+  });
+
+  test('a paid booking shows its refund first, then cancelling refunds it', async () => {
+    const { event, tiers } = await publishedEvent('org10@example.com', 'Refund Show', [{ name: 'General', priceCents: 250000, capacity: 5 }]);
+    await signup({ email: 'gina@example.com', password: 'correct horse battery', role: 'attendee' });
+    const { reference } = await createBooking({ tierId: tiers[0].id, quantity: 2 });
+    await rejectsWith(cancelBooking('missing'), 'NOT_FOUND');
+    const unpaid = await getRefundPreview(reference);
+    assert.equal(unpaid.paid, false);
+    await pay(reference, { paymentToken: 'tok_success' });
+
+    // The event is 18 days after the fixed clock, so the whole price comes back.
+    const preview = await getRefundPreview(reference);
+    assert.deepEqual(preview, { reference, amountCents: 500000, percent: 100, refundCents: 500000, paid: true });
+    assert.equal((await getEvent(event.id)).tiers[0].seatsLeft, 3);
+
+    const cancelled = await cancelBooking(reference);
+    assert.equal(cancelled.status, 'refunded');
+    assert.equal(cancelled.refundCents, 500000);
+    assert.equal((await getEvent(event.id)).tiers[0].seatsLeft, 5);
+    await rejectsWith(cancelBooking(reference), 'INVALID_TRANSITION');
+    await rejectsWith(getRefundPreview(reference), 'INVALID_TRANSITION');
+  });
+
+  test('a sold-out tier: join the waitlist, get the freed seat offered, accept it', async () => {
+    const { event, tiers } = await publishedEvent('org11@example.com', 'Waitlist Show', [{ name: 'General', priceCents: 1000, capacity: 1 }]);
+    await signup({ email: 'hana@example.com', password: 'correct horse battery', role: 'attendee' });
+    const held = await createBooking({ tierId: tiers[0].id, quantity: 1 });
+    const hana = getSession();
+
+    await signup({ email: 'ife@example.com', password: 'correct horse battery', role: 'attendee' });
+    const entry = await joinWaitlist(tiers[0].id);
+    assert.equal(entry.status, 'waiting');
+    assert.equal(entry.position, 1);
+    assert.equal(entry.event.title, 'Waitlist Show');
+    await rejectsWith(joinWaitlist(tiers[0].id), 'ALREADY_ON_WAITLIST');
+    assert.equal((await listMyWaitlist()).entries.length, 1);
+
+    // Hana gives the seat up, so Ife is offered it.
+    saveSession(hana);
+    await cancelBooking(held.reference);
+    await rejectsWith(joinWaitlist('missing'), 'NOT_FOUND');
+    // The freed seat is held for Ife, so the tier still counts as sold out. Jo can join the line.
+    await signup({ email: 'jo@example.com', password: 'correct horse battery', role: 'attendee' });
+    assert.equal((await joinWaitlist(tiers[0].id)).position, 1);
+
+    await login({ email: 'ife@example.com', password: 'correct horse battery' });
+    const [offer] = (await listMyWaitlist()).entries;
+    assert.equal(offer.status, 'offered');
+    assert.ok(Date.parse(offer.offerExpiresAt) > Date.parse('2026-12-01T09:00:00Z'));
+    assert.equal((await getEvent(event.id)).tiers[0].seatsLeft, 0);
+
+    const booking = await acceptOffer(offer.id);
+    assert.equal(booking.status, 'pending');
+    assert.equal(booking.quantity, 1);
+    await rejectsWith(acceptOffer(offer.id), 'INVALID_STATE');
+    assert.equal((await pay(booking.reference, { paymentToken: 'tok_success' })).status, 'paid');
   });
 
   test('an organizer sees their own events and can unpublish one', async () => {

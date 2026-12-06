@@ -1,10 +1,11 @@
 // One event: choose tickets, check out with a hold countdown, then a confirmation.
 // The page has three views. Only one is on screen at a time.
-import { ApiError, cancelBooking, createBooking, getEvent, pay, tokenForCard } from '../api.js';
+import { ApiError, cancelBooking, createBooking, getEvent, joinWaitlist, listMyBookings, pay, tokenForCard } from '../api.js';
 import { mountHeader } from '../layout.js';
 import { poster } from '../poster.js';
 import { getSession, redirectToLogin } from '../session.js';
 import {
+  HOLD_SECONDS,
   el,
   formatClock,
   formatLongDate,
@@ -16,13 +17,13 @@ import {
   validateCardForm,
 } from '../ui.js';
 
-// How long seats are held for the attendee. The server does not enforce a hold time
-// yet, so this page does: when the clock ends it cancels the booking and frees the seats.
-const HOLD_SECONDS = 10 * 60;
 
 mountHeader(document.getElementById('header'));
 const main = document.getElementById('main');
-const eventId = new URLSearchParams(location.search).get('id');
+const params = new URLSearchParams(location.search);
+const eventId = params.get('id');
+// ?pay=REFERENCE opens checkout for a booking that is already held (for example after accepting a waitlist offer).
+const payReference = params.get('pay');
 
 const state = { event: null, tierId: null, quantity: 1, booking: null, deadline: 0, timer: null };
 
@@ -85,6 +86,50 @@ function priceRange(tiers) {
   const low = Math.min(...prices);
   const high = Math.max(...prices);
   return low === high ? `Tickets ${formatPrice(low)}` : `Tickets from ${formatPrice(low)} to ${formatPrice(high)}`;
+}
+
+// Sold-out tiers get a "Join waitlist" button. Joining puts the attendee at the end of the line.
+function waitlistBlock(soldOutTiers) {
+  if (soldOutTiers.length === 0) return null;
+  const rows = soldOutTiers.map((tier) => {
+    const result = el('p', { class: 'waitlist-result', role: 'status' });
+    const button = el('button', { type: 'button', class: 'btn ghost small', text: 'Join waitlist' });
+    button.addEventListener('click', async () => {
+      if (getSession() === null) return redirectToLogin();
+      button.disabled = true;
+      button.textContent = 'Joining…';
+      try {
+        const entry = await joinWaitlist(tier.id);
+        button.remove();
+        result.textContent = `You are number ${entry.position} in line. If a seat frees up, it is offered to you in My tickets.`;
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') return redirectToLogin();
+        if (error instanceof ApiError && error.code === 'ALREADY_ON_WAITLIST') {
+          button.remove();
+          result.textContent = 'You are already on this waitlist. See My tickets for your place in line.';
+          return;
+        }
+        button.disabled = false;
+        button.textContent = 'Join waitlist';
+        result.textContent =
+          error instanceof ApiError && error.code === 'NOT_SOLD_OUT'
+            ? 'Seats just opened up. Reload the page to book them.'
+            : error instanceof ApiError
+              ? error.message
+              : 'Try again.';
+      }
+    });
+    return el('div', { class: 'waitlist-row' }, [
+      el('p', {}, [el('b', { text: tier.name }), ' is sold out.']),
+      button,
+      result,
+    ]);
+  });
+  return el('div', { class: 'waitlist' }, [
+    el('h2', { text: 'Waitlist' }),
+    el('p', { class: 'note', text: 'If someone cancels, the first person in line is offered the seat for 15 minutes.' }),
+    ...rows,
+  ]);
 }
 
 function showChoose({ message, moveFocus = true } = {}) {
@@ -186,7 +231,7 @@ function showChoose({ message, moveFocus = true } = {}) {
             el('div', {}, [el('dt', { text: 'Where' }), el('dd', { text: placeOf(event) })]),
           ]),
         ]),
-        el('aside', { class: 'panel', 'aria-label': 'Tickets' }, [form]),
+        el('aside', { class: 'panel', 'aria-label': 'Tickets' }, [form, waitlistBlock(event.tiers.filter((tier) => tier.seatsLeft <= 0))]),
       ]),
     ],
     { moveFocus },
@@ -315,7 +360,11 @@ function showCheckout() {
       payButton.disabled = false;
       payButton.textContent = `Pay ${price}`;
       if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') return redirectToLogin();
-      if (error instanceof ApiError && error.code === 'PAYMENT_DECLINED') {
+      if (error instanceof ApiError && error.code === 'BOOKING_EXPIRED') {
+        stopTimer();
+        payButton.disabled = true;
+        fillAlert(declined, 'Your hold ended.', 'The seats were released. Go back to choose your tickets again.');
+      } else if (error instanceof ApiError && error.code === 'PAYMENT_DECLINED') {
         // The typed values stay, so the attendee can fix the card and pay again.
         fillAlert(declined, 'Card declined', 'Check the card details or use another card, then pay again.');
         number.input.setAttribute('aria-invalid', 'true');
@@ -433,6 +482,38 @@ function showDone() {
 
 // ---- Start
 
+// Opened with ?pay=REFERENCE: go straight to checkout for a booking that is already held.
+// The hold runs from the moment the booking was made, not from this page load.
+async function resumeCheckout() {
+  if (getSession() === null) return redirectToLogin();
+  try {
+    const { bookings } = await listMyBookings();
+    const booking = bookings.find(
+      (item) => item.reference === payReference && item.status === 'pending' && item.event?.id === eventId,
+    );
+    if (booking) {
+      state.booking = booking;
+      const heldSince = booking.createdAt ? Date.parse(booking.createdAt) : Date.now();
+      state.deadline = heldSince + HOLD_SECONDS * 1000;
+      return showCheckout();
+    }
+    showChoose({
+      message: {
+        title: 'That booking is not waiting for payment.',
+        text: 'It may be paid already, or cancelled, or its hold may have ended. Check My tickets.',
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') return redirectToLogin();
+    showChoose({
+      message: {
+        title: 'We could not open your booking.',
+        text: error instanceof ApiError ? error.message : 'Check your connection, then try again.',
+      },
+    });
+  }
+}
+
 async function start() {
   if (!eventId) return showNotice('Event not found.', 'The link may be wrong or the event may have been removed.');
   try {
@@ -443,6 +524,7 @@ async function start() {
     }
     return showNotice('This event could not load.', 'Check your connection, then try again.');
   }
+  if (payReference) return resumeCheckout();
   showChoose({ moveFocus: false });
 }
 
