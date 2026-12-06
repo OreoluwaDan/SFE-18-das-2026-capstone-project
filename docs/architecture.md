@@ -108,7 +108,7 @@ flowchart TD
 
 ## Data model
 
-The tables are in `src/db/schema.sql`.Build 8 added createdAt, refundCentsandexpiredAtto bookings and awaitlist_entriestable. Build 9 addedcheckedInAtandcheckedInBy to bookings; an older database gets the new columns when it is opened (an old bookings table does not get the check on `refundCents`). Since Build 7. Since Build 7, `organizerId` and `userId` are ids of real accounts, and the database refuses a booking or event for a user that does not exist. A database made before Build 7 gets the `passwordHash` column when it is opened. Old placeholder user rows have no email, so nobody can log in as them. Events made by the terminal demo have no `organizerId`.
+The tables are in `src/db/schema.sql`. Build 8 added `createdAt`, `refundCents` and `expiredAt` to bookings and a `waitlist_entries` table. Build 9 added `checkedInAt` and `checkedInBy` to bookings; an older database gets the new columns when it is opened (an old bookings table does not get the check on `refundCents`). Since Build 7. Since Build 7, `organizerId` and `userId` are ids of real accounts, and the database refuses a booking or event for a user that does not exist. A database made before Build 7 gets the `passwordHash` column when it is opened. Old placeholder user rows have no email, so nobody can log in as them. Events made by the terminal demo have no `organizerId`.
 
 ```mermaid
 erDiagram
