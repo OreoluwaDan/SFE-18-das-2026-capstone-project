@@ -6,7 +6,7 @@ Start the server in one terminal with `npm start`, and run the calls in a second
 
 Calls that change data, and calls about your own bookings, need a login token in an `Authorization: Bearer ...` header. Section 0 shows how to get one. The old `x-user-id` header is gone.
 
-Tokens last two hours. Build 9 adds a second secret, TICKET_SECRET, for ticket codes (see section 16) .If you start the server without an `AUTH_SECRET` setting, it makes a random secret for each run, so every token stops working when the server restarts. To keep tokens across restarts, set `AUTH_SECRET` (at least 32 characters, never saved in the project) before `npm start`.
+Tokens last two hours. Build 9 adds a second secret, `TICKET_SECRET`, for ticket codes (see section 16). If you start the server without an `AUTH_SECRET` setting, it makes a random secret for each run, so every token stops working when the server restarts. To keep tokens across restarts, set `AUTH_SECRET` (at least 32 characters, never saved in the project) before `npm start`.
 
 ## Errors
 
